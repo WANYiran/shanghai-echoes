@@ -6,7 +6,7 @@
 }
 @font-face {
   font-family: Narrow;
-  src: url(assets/headline.woff2) format('woff2');
+  src: url(assets/headline.woff2?v=fb56f7a9bb) format('woff2');
   font-weight: 700 1000;
   font-display: swap;
 }
@@ -408,16 +408,31 @@ dialog:after {
   outline: 3px dashed var(--red);
   outline-offset: 7px;
 }
-.pin.here:after {
-  content: '当前路口';
-  font: 600 11px/1.55 sans-serif;
+.pin.here.new span {
+  background: var(--red);
+}
+.pin.done b {
   position: absolute;
-  top: -17px;
-  background: var(--ink);
+  top: 41px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 5px #4f25132e;
+  white-space: nowrap;
+  font: 900 15px/1.2 var(--type);
+  border-bottom: 2px solid var(--lacquer);
+  pointer-events: auto;
+}
+.pin.done.here b {
   color: var(--paper);
-  left: -4px;
-  right: -4px;
-  border-radius: 2px;
+  background: var(--lacquer);
+}
+.pin.done.labelLeft b {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 .actionline {
   display: flex;
@@ -1373,14 +1388,23 @@ dialog p {
 .entry .solid {
   margin-bottom: 3px;
 }
-.pin i {
-  position: absolute;
-  top: -11px;
-  right: -6px;
+.starMark {
+  display: inline-block;
+  vertical-align: -0.12em;
+  pointer-events: none;
   color: var(--red);
-  font-size: 18px;
-  font-style: normal;
-  text-shadow: 1px 1px var(--paper);
+}
+.mapkey .starMark {
+  width: 12px;
+  height: 12px;
+}
+.pin .starMark {
+  position: absolute;
+  top: -10px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(1px 1px 0 var(--paper));
 }
 .compact .pin:not(.lock) span {
   width: 25px;
@@ -1460,19 +1484,17 @@ dialog p {
   outline-offset: 4px;
   pointer-events: none;
 }
-.plate:before,
-.plate:after {
-  content: '✳';
+.plate .starMark {
   position: absolute;
+  top: 0;
   left: 50%;
   transform: translate(-50%, -50%);
   color: var(--lacquer);
-  font-size: 18px;
   background: var(--paper);
-  line-height: 1;
   width: 35px;
+  height: 18px;
 }
-.plate:after {
+.plate .starMark:last-child {
   top: 100%;
 }
 .imprint {
@@ -1482,9 +1504,7 @@ dialog p {
   color: var(--ink);
   letter-spacing: 0.16em;
 }
-.imprint i {
-  color: var(--red);
-  font-style: normal;
+.imprint .starMark {
   margin: 0 6px;
 }
 .impressionNo {
@@ -1507,10 +1527,10 @@ dialog p {
 #myLocation {
   position: absolute;
   pointer-events: none;
-  z-index: 2;
+  z-index: 4;
 }
 #myLocation i,
-#myLocation:after {
+#myLocation .compass {
   position: absolute;
   left: 0;
   top: 0;
@@ -1520,20 +1540,18 @@ dialog p {
 #myLocation i {
   width: calc(var(--accuracy) * 2);
   aspect-ratio: 1;
-  background: #207ad022;
-  border: 1px solid #1769c763;
+  background: #c092482b;
+  border: 1px solid #b19259a6;
 }
-#myLocation:after {
-  content: '';
-  width: 14px;
-  height: 14px;
-  border: 3px solid white;
-  background: #1876d3;
-  box-shadow: 0 1px 6px #21467499;
+#myLocation .compass {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 2px 3px #3f221e4d);
 }
-.gps.live {
-  color: #136fba;
-  background: #d6e9f6;
+#myLocation.onStory .compass {
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%) translate(14px, -13px);
 }
 #locationReadout {
   position: absolute;
@@ -1541,11 +1559,12 @@ dialog p {
   bottom: calc(var(--safe) + 40px);
   left: 14px;
   max-width: calc(100% - 90px);
-  color: #155c95;
+  color: var(--ink);
   background: var(--paper);
   padding: 5px 9px;
   font-size: 13px;
-  pointer-events: none;
+  pointer-events: auto;
+  min-height: 36px;
 }
 .underPage #locationReadout,
 .underPage #myLocation,
@@ -1587,7 +1606,8 @@ dialog p {
   background: var(--lacquer);
 }
 .mapTools .gps.live {
-  background: #145fa3;
+  background: var(--ink);
+  color: #ffdc9c;
 }
 .mapTools {
   border: 0;
@@ -1714,73 +1734,73 @@ dialog p {
 #greeting {
   position: absolute;
   z-index: 2;
-  top: calc(73px + env(safe-area-inset-top));
+  top: calc(69px + env(safe-area-inset-top));
   left: 16px;
   right: 16px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-align: left;
   background: var(--paper);
-  box-shadow: 0 3px 13px #42191626;
-  padding: 10px 14px 10px 10px;
+  box-shadow: 0 3px 13px #42191624;
+  padding: 6px 10px 6px 7px;
   border-left: 3px solid var(--red);
-  transform-origin: top right;
-  animation: arriveLetter 0.48s cubic-bezier(0.2, 0.78, 0.18, 1) both;
+  border-radius: 3px;
 }
 #greeting img {
-  width: 23%;
-  max-width: 76px;
-  aspect-ratio: 3/4;
+  height: 49px;
+  width: 43px;
   object-fit: cover;
   object-position: top;
-  align-self: center;
 }
 #greeting span {
-  font: 400 14px/1.55 sans-serif;
   flex: 1;
-  text-wrap: balance;
-}
-#greeting b {
-  display: block;
-  font: 900 16px/1.4 var(--type);
-  color: var(--lacquer);
-  margin-bottom: 3px;
 }
 #greeting strong {
   display: block;
-  font: 900 20px/1.35 var(--type);
-  margin-top: 4px;
+  font: 900 20px/1.3 var(--type);
 }
-#mapNav:has(#greeting) .mapkey {
-  visibility: hidden;
+#greeting small {
+  font-size: 12px;
+  display: block;
+  font-weight: 400;
+  line-height: 1.45;
 }
-@keyframes arriveLetter {
-  from {
-    transform: translateY(-14px);
-    opacity: 0;
-  }
+#greeting b {
+  font-size: 12px;
+  color: var(--lacquer);
 }
-@media (max-height: 740px) {
+.chapter {
+  font: 900 16px var(--type);
+  color: #ffdfaf;
+}
+.mapbar .song {
+  margin-right: auto;
+}
+.walk .mapkey,
+.walk .player {
+  top: calc(139px + env(safe-area-inset-top));
+}
+@media (max-height: 700px), (max-width: 360px) {
   #greeting {
-    top: calc(62px + env(safe-area-inset-top));
-    gap: 8px;
-    padding: 5px 9px;
-  }
-  #greeting span {
-    font-size: 13px;
-    line-height: 1.35;
+    top: calc(60px + env(safe-area-inset-top));
+    gap: 6px;
+    padding: 5px 7px;
   }
   #greeting img {
-    width: 49px;
-  }
-  #greeting b {
-    font-size: 14px;
-    margin: 0;
+    height: 42px;
+    width: 34px;
   }
   #greeting strong {
-    font-size: 17px;
-    margin: 0;
+    font-size: 18px;
+  }
+  #greeting small,
+  #greeting b {
+    font-size: 11px;
+  }
+  .walk .mapkey,
+  .walk .player {
+    top: calc(121px + env(safe-area-inset-top));
   }
 }
 .testDesk {
@@ -2286,6 +2306,292 @@ dialog p {
 }
 .photoPage.split .compose {
   max-width: min(100%, max(120px, calc(47dvh - 156px)));
+}
+#locationReadout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--paper);
+  box-shadow: 0 2px 9px #3c22162b;
+  border-radius: 4px;
+  min-height: 38px;
+  font-size: 12px;
+  max-width: calc(100% - 86px);
+}
+#locationReadout[hidden],
+.opening #locationReadout,
+.flying #locationReadout,
+.hasSheet #locationReadout,
+.underPage #locationReadout {
+  display: none;
+}
+.guidePortrait {
+  height: clamp(90px, 15dvh, 145px);
+  position: relative;
+  margin: 6px 0 17px;
+  background: repeating-linear-gradient(0deg, #f5ead4 0 25px, #eadcc6 25px 26px);
+  overflow: hidden;
+}
+.guidePortrait img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 96%;
+  max-width: 55%;
+  object-fit: contain;
+}
+.guidePortrait h2 {
+  position: absolute;
+  left: 17px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--lacquer);
+  font-size: 32px;
+}
+.guide p {
+  line-height: 1.65;
+  font-size: 15px;
+  margin-block: 10px;
+}
+.guide h3 {
+  font-size: 23px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.guide .under {
+  display: block;
+  margin: auto;
+}
+.fragment {
+  height: clamp(92px, 15dvh, 148px);
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  padding: 12px 16px;
+  background: var(--ink);
+  color: var(--paper);
+  overflow: hidden;
+}
+.fragment:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #281b12db, #281b126b 63%, transparent);
+}
+.fragment img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--x) var(--y);
+  filter: sepia(0.12);
+}
+.fragment h2 {
+  font-size: clamp(25px, 7.7vw, 32px);
+  text-shadow: 0 1px 4px #271511;
+}
+.fragment span {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: #ffdfa9;
+}
+.picked.puzzle {
+  padding-inline: 17px;
+  max-height: calc(100dvh - 170px - env(safe-area-inset-top));
+}
+.clueTop b {
+  color: var(--lacquer);
+  font-size: 13px;
+}
+.clueVoice {
+  font-weight: 500;
+}
+.puzzle .clueVoice {
+  margin: 13px 1px 16px;
+  line-height: 1.75;
+}
+.guesses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.guess {
+  min-height: 51px;
+  border-radius: 2px;
+  color: var(--lacquer);
+  border: 1px solid var(--lacquer);
+  padding: 7px 4px;
+  font-size: 14px;
+  background: #fffdf7;
+}
+.guess:active {
+  color: white;
+  background: var(--lacquer);
+}
+.guess.rethink {
+  background: #e9e2d4;
+  color: #695953;
+  border-color: transparent;
+}
+.clueHelp {
+  min-height: 38px;
+  text-align: center;
+  font-size: 13px;
+  color: #745847;
+  margin-top: 6px;
+}
+.clueHelp button {
+  min-height: 34px;
+}
+.unsealed {
+  font-size: 14px;
+  line-height: 1.65;
+  border-block: 1px dashed var(--line);
+  padding: 10px 0;
+  margin-bottom: 12px;
+  color: #765033;
+}
+.entry .prompt {
+  font-size: 21px;
+}
+.cityFinds {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, 67px);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 2px 6px #281c144d;
+  min-height: 33px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.cityFinds:active {
+  transform: translate(-50%, 67px) scale(0.98);
+}
+.foundRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  min-height: 55px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.foundRow b {
+  flex: 1;
+  font: 900 20px var(--type);
+}
+.foundRow span {
+  color: var(--lacquer);
+}
+@media (max-height: 700px) {
+  .puzzle .clueVoice {
+    font-size: 14px;
+    margin-block: 8px;
+  }
+  .puzzle .guess {
+    min-height: 44px;
+  }
+  .puzzle .grip {
+    min-height: 16px;
+  }
+  .puzzle .clueTop {
+    min-height: 29px;
+  }
+  .puzzle .clueTop button {
+    min-height: 29px;
+  }
+  .entry .prompt {
+    font-size: 19px;
+  }
+  .puzzle .clueHelp {
+    margin-top: 3px;
+  }
+}
+.pin.done[data-id='0'] b {
+  top: auto;
+  bottom: 41px;
+}
+.pin.done[data-id='5'] b {
+  top: auto;
+  bottom: 41px;
+}
+.mapkey:has(+ .player:not([hidden])),
+.hasSheet .mapkey {
+  display: none;
+}
+@media (max-height: 700px) {
+  #locationReadout {
+    bottom: calc(42px + var(--safe));
+    min-height: 28px;
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .guidePortrait {
+    height: 83px;
+    margin: 2px 0 8px;
+  }
+  .guidePortrait h2 {
+    font-size: 25px;
+  }
+  .guide p {
+    font-size: 14px;
+    line-height: 1.5;
+    margin-block: 8px;
+  }
+  .guide h3 {
+    font-size: 20px;
+  }
+  .guide .solid {
+    min-height: 42px;
+    padding-block: 7px;
+  }
+  .guide .under {
+    min-height: 33px;
+  }
+  .pin.done[data-id='6'] b,
+  .pin.done[data-id='7'] b {
+    top: 6px;
+    left: 40px;
+    right: auto;
+    transform: none;
+  }
+}
+.cityDot {
+  position: absolute;
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--red);
+  box-shadow: 0 0 0 1.4px var(--paper);
+  pointer-events: none;
+  z-index: 3;
+}
+.hasFinds .openBook .binding {
+  display: none;
+}
+.hasFinds .openBook em {
+  top: -21px;
+}
+.hasFinds .cityFinds {
+  transform: translate(-50%, 33px);
+}
+@media (max-height: 700px) {
+  .pin.done[data-id='6'] b {
+    left: 38px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -137,11 +137,10 @@ function closeSheet() {
   $('mapNav').inert = false;
 }
 function paperSheet(body, kind, exit = 'map') {
-  foldLetter();
   resetNotice();
   const sheet = $('sheet'),
     opening = sheet.hidden;
-  const busy = kind !== 'picked';
+  const busy = !kind.startsWith('picked');
   $('stage').classList.add('hasSheet');
   $('stage').classList.toggle('task', busy);
   $('plane').inert = busy;
@@ -169,15 +168,28 @@ function paperSheet(body, kind, exit = 'map') {
   };
   const h = $('plane').clientHeight,
     available = h - sheet.offsetHeight;
-  const pinY = selected === null ? h / 2 : h / 2 + (stops[selected].xy[1] - view.y) * view.s;
-  fly(cameraState(), 330, Math.min(0, Math.max(98, available - 58) - pinY));
+  const pinY = selected === null ? h / 2 : h / 2 + (storyPoint(selected)[1] - view.y) * view.s;
+  const top = busy
+    ? 30
+    : Math.min($('greeting')?.getBoundingClientRect().bottom + 20 || 130, available - 30);
+  const landing = clamp(pinY, Math.max(30, top), Math.max(30, available - 34));
+  fly(cameraState(), 330, selected === null ? 0 : landing - pinY);
 }
 function profile() {
   releaseFollow();
-  selected = null;
+  if (!$('sheet').hidden) {
+    selected = null;
+    closeSheet();
+    fly(cameraState(), 220);
+  }
   quiz = [];
   matchId = store.who ?? 0;
-  meet();
+  popup(`<article class="guide"><div class="between"><b class="red">一九三六年 · 上海</b>${btn('close', '×', 'icon')}</div>
+  <div class="guidePortrait">${pic(characterArt('meet', matchId), '报童阿生')}<h2>替我慢慢<br>走一遍</h2></div>
+  <p>${invitation.intro}${invitation.reason}</p><p>${invitation.ask}</p>
+  <h3>怎么帮阿生找回地图？</h3><p>点问号或高亮的街段，看旧照，猜一件阿生的往事。再看一眼今天的街道，替他拍张照、写句话或录段声音。</p>
+  <p>沿途哪里都能停下。每留一份发现，地图就多一个地名。找到一处就能出报，集齐九处是特刊。</p>
+  ${btn('close', store.order.length ? '继续漫游' : '去找第一条线索', 'solid hot')}${store.who === null ? btn('quiz', '选一选今天想怎么逛', 'under') : ''}</article>`);
 }
 function prefs(i = 0) {
   const [title, opts] = questions[i];
@@ -220,26 +232,33 @@ function meet() {
   );
 }
 function pick(id) {
+  if (!available(id)) return toast('先解开附近的红色线索，或从已点亮的地方继续。');
   releaseFollow();
-  if (id !== store.now && !adjacent(store.now).includes(id) && !store.notes[id])
-    return toast('先走到相邻的路口。');
   selected = id;
-  const here = id === store.now,
-    done = !!store.notes[id],
-    canWalk = adjacent(store.now).includes(id),
-    s = stops[id];
-  const info = here
-    ? store.path.length === 1
-      ? '漫游起点'
-      : '当前路口'
-    : canWalk
-      ? `${direction(store.now, id)} ${Math.round(meters(store.now, id) / 10) * 10} 米 · 约 ${Math.ceil(meters(store.now, id) / 66)} 分钟`
-      : '走过的路口';
+  if (!store.notes[id]) return paperSheet(clueCard(id), 'picked puzzle');
+  const p = places[id],
+    canReturn = adjacent(store.now).includes(id);
   paperSheet(
-    `<div class="between"><b class="red">${info}</b>${btn('map', '×', 'icon')}</div><h2>${locationName(id)}</h2>
- <p>${done ? s.title : s.hint}</p><div class="actionline">${done ? btn('review', '重读此站', 'outline', id) : ''}${!done || canWalk ? btn('arrive', here ? '开始观察' : done ? '已走回这里' : '我到了', 'solid hot', id) : ''}</div>`,
+    `<div class="between"><b class="red">已点亮 · 第 ${store.order.indexOf(id) + 1} 处</b>${btn('map', '×', 'icon')}</div>
+   <h2>${p.name}</h2><p>${p.address}</p><div class="actionline">${btn('review', '重读故事', 'solid hot', id)}${canReturn ? btn('arrive', '从这里继续', 'outline', id) : ''}</div>`,
     'picked',
   );
+}
+function finds() {
+  popup(
+    `<div class="between"><h2>点亮的上海</h2>${btn('close', '×', 'icon')}</div>` +
+      store.order
+        .map((id, i) =>
+          btn('found', `<small>0${i + 1}</small><b>${places[id].name}</b><span>›</span>`, 'foundRow', id),
+        )
+        .join(''),
+  );
+}
+function found(id) {
+  if (!store.notes[id]) return;
+  resetNotice();
+  streetView = fitCamera(true);
+  travel(true, () => pick(id));
 }
 function map() {
   leaveReading();
@@ -284,30 +303,40 @@ function map() {
     };
   } else clear();
   refreshNav();
-  fly(cameraState(), 260);
+  const [w, h] = dimensions(),
+    [x, y] = storyPoint(store.now);
+  const offscreen =
+    Math.abs((x - view.x) * view.s) > w / 2 - 24 ||
+    (y - view.y) * view.s < 172 - h / 2 ||
+    (y - view.y) * view.s > h / 2 - 85;
+  fly(offscreen && store.notes[store.now] ? fitCamera(true) : cameraState(), 260);
   window.scrollTo(0, 0);
 }
-function arrive(id) {
-  if (store.now !== id) {
-    if (!adjacent(store.now).includes(id)) return;
+function moveToStory(id) {
+  if (id !== store.now) {
     store.path.push(id);
     store.now = id;
   }
-  if (store.who === null) store.started = Date.now();
+}
+function arrive(id) {
+  if (!store.notes[id] || !adjacent(store.now).includes(id)) return;
+  moveToStory(id);
   persist();
-  if (store.notes[id]) return map();
+  map();
+}
+function observe(id) {
   stopNarration();
   current = id;
+  const c = clues[id];
   draft = { photo: '', text: '', sound: '' };
-  selected = id;
-  refreshPins();
   paperSheet(
-    `<div class="between"><b class="red">阿生想问你</b>${btn('leave', '×', 'icon')}</div>
- <div class="field-sketch">${pic(poseArt(id), stops[id].action)}<p class="prompt">${stops[id].task}</p></div>
- <textarea id="note" rows="2" maxlength="80" placeholder="给阿生捎句话…" aria-label="今天的记录"></textarea>
+    `<div class="between"><b class="red">解开了 · ${c.key}</b>${btn('leave', '×', 'icon')}</div>
+ <p class="unsealed">${c.explain}</p>
+ <div class="field-sketch">${pic(poseArt(id), stops[id].action)}<p class="prompt">${c.task}</p></div>
+ <textarea id="note" rows="2" maxlength="80" placeholder="${esc(c.example)}" aria-label="今天的记录"></textarea>
  <img id="preview" class="thumb hidden" alt="选中的照片"><div id="sound"></div>
  <div class="photos">${upload('snap', '拍照或选图')}${btn('record', '录音', '')}</div>
- ${btn('reveal', '翻开旧时故事', 'solid hot')}`,
+ ${btn('reveal', c.cta, 'solid hot')}`,
     'entry',
     'leave',
   );
@@ -409,6 +438,9 @@ function reveal() {
   }
   if (!draft.text && !draft.photo && !draft.sound) return toast('写一句、拍张照或录段声音。');
   if (store.notes[current]) return story(current);
+  if (!available(current)) return;
+  if (!store.order.length && store.who === null) store.started = Date.now();
+  moveToStory(current);
   if (store.who === null) {
     // 直接漫游的人不做性格判断；第一份记录决定阿生先从什么细节回应。
     store.who = draft.sound ? 3 : draft.photo ? 1 : stops[current].kind === '写' ? 2 : 0;
@@ -421,6 +453,7 @@ function reveal() {
     ask: '',
   };
   store.order.push(current);
+  refreshPins();
   persist();
   story(current);
 }
@@ -429,7 +462,9 @@ function personal(id) {
     n = store.notes[id],
     prev = store.order[store.order.indexOf(id) - 1];
   const before = store.notes[prev];
-  const memory = before ? `上回你捎来${stops[prev].old}的见闻。` : '你真的替我停下来了！';
+  const memory = before
+    ? `上次你替我找回了${storyName(prev)}，这次是${storyName(id)}。`
+    : `我的地图上，终于又有了${storyName(id)}。`;
   const gift = n.text
     ? `你写的「${n.text}」，我读了两遍。`
     : n.photo
@@ -463,7 +498,7 @@ function story(id) {
     .join('');
   show(
     `<div class="readbody"><article class="journal stack">
- <div class="byline"><span class="red label">${locationName(id)}</span><h2>${s.title}</h2><small>${dateText(n.time, true)}　／　${esc(n.word)}手记</small></div>
+ <div class="byline"><span class="red label">已点亮 · ${storyName(id)}</span><h2>${s.title}</h2><small>${dateText(n.time, true)}　／　${esc(n.word)}手记</small></div>
  ${n.photo ? `<figure>${pic(n.photo, '现场记录')}</figure>` : ''}${n.text ? `<p class="mine">${esc(n.text)}</p>` : ''}${n.sound ? `<audio controls src="${n.sound}"></audio>` : ''}
  <section class="break past"><div class="between storyhead"><h3>曾经的这里</h3>${btn('speak', '▷ 听讲解', 'link')}</div>
  ${plateFigure(id, 0)}<p>${place.article[0]}</p><p>${place.article[1]}</p>
@@ -538,8 +573,8 @@ function shelf() {
   storyScroll = 0;
   show(
     `${bar('我的票夹', 'map', `<small>${store.order.length} / 9</small>`)}
- ${!store.order.length ? '<p class="journal">记下一个路口，就会收到第一张票根。</p>' : ''}
- <div class="ticketList">${store.order.map((id, i) => btn('review', `${pic(noteImage(id))}<small class="red">0${i + 1} · ${rows[Math.floor(id / 3)]}</small><span>${stops[id].title}</span>`, 'stub', id)).join('')}</div>
+ ${!store.order.length ? '<p class="journal">记下一处发现，就会收到第一张票根。</p>' : ''}
+ <div class="ticketList">${store.order.map((id, i) => btn('review', `${pic(noteImage(id))}<small class="red">0${i + 1} · ${storyName(id)}</small><span>${stops[id].title}</span>`, 'stub', id)).join('')}</div>
  <div class="flexend">${store.order.length ? btn('finish', '排印我的漫游报', 'solid hot') : btn('map', '去看地图')}</div>`,
     'shelfPage',
     shelfScroll,
@@ -548,9 +583,9 @@ function shelf() {
 }
 function info() {
   popup(`<div class="between"><h2>街有回音 · 刊记</h2>${btn('close', '×', 'icon')}</div>
- <p>一条街，一册故事。选一处街区，沿着路口找到它的回音。</p><details><summary>南京东路 · 替我慢慢走一遍</summary><p>1936 年的报童阿生、他的生活片段和回信均为原创虚构。三道题只匹配本次漫游偏好。讲解由系统合成语音朗读史料摘要。阿生的插画由花生 AI 辅助生成。角色来信和合影均在本机制作，使用时不调用在线模型。</p>
- <p>地图据现代道路选取九个故事节点。红点为相邻故事站，不是每一个十字路口。距离按道路中心线估算，不作为实时导航。历史范围以各站文字为准。</p></details>
- <p>蓝点为设备位置，浅蓝圈表示定位精度。点定位键跟随，再点关闭。地图范围外显示距南京东路的估计距离。街区轮廓沿街道与河岸勾画，是故事选区，不是行政边界。多次漫游在本机分开保存。新建漫游不继承留信，接力重开只影响当前漫游。示例不是其他人的真实记录。重开前请先保存报纸。</p>
+ <p>一条街，一册故事。选一处街区，沿街找到它的回音。</p><details><summary>南京东路 · 替我慢慢走一遍</summary><p>1936 年的报童阿生、他的生活片段和回信均为原创虚构。三道题只匹配本次漫游偏好。讲解由系统合成语音朗读史料摘要。阿生的插画由花生 AI 辅助生成。角色来信和合影均在本机制作，使用时不调用在线模型。</p>
+ <p>地图标记故事旧址或相关街段，连线仅示意探索顺序，不是实际步行轨迹。历史范围以各站文字为准。</p></details>
+ <p>墨色罗盘标出设备位置，淡金圈表示定位精度。已授权时会自动显示，点定位键跟随，再点关闭。地图范围外显示距南京东路的估计距离。街区轮廓沿街道与河岸勾画，是故事选区，不是行政边界。多次漫游在本机分开保存。新建漫游不继承留信，接力重开只影响当前漫游。示例不是其他人的真实记录。重开前请先保存报纸。</p>
  <div class="extra"><details><summary>史料索引与创作边界</summary>${Object.values(sources)
    .map(([title, url]) => `<p><a href="${url}" target="_blank" rel="noopener">${title} ↗</a></p>`)
    .join('')}</details>
@@ -586,7 +621,7 @@ async function publishImage(kind) {
     if (sequence === renderTurn) output(url, '时空票根', 'ticket', 'story');
     return;
   }
-  if (!store.order.length) return toast('先在任一路口留下一条记录，就能出报。');
+  if (!store.order.length) return toast('先在街边留下一条记录，就能出报。');
   const url = await makePaper();
   if (sequence !== renderTurn) return;
   const preview = app.querySelector('.outimage.paper');
@@ -600,7 +635,7 @@ async function publishImage(kind) {
   } else output(url, '上海漫游报', 'paper', fromShelf ? 'shelf' : 'map');
 }
 function finish() {
-  if (!store.order.length) return toast('先记录一个路口，再来出报。');
+  if (!store.order.length) return toast('先解开一条线索，再来出报。');
   popup(`<div class="between"><span class="red label">阿生 · 最后一份报</span>${btn('close', '×', 'icon')}</div><div class="presentation">${pic(characterArt('give'), '阿生双手递来报纸')}</div>
  <h2>这份报，我不卖了。</h2><p>今天这份报，印的是你走过的上海。</p>${btn('paper', '收下《上海漫游报》', 'solid hot')}`);
 }
@@ -618,11 +653,20 @@ const controls = {
   info,
   atlas,
   profile,
+  guess,
+  hint,
+  finds,
+  found,
+  retryGPS: () => {
+    resetNotice();
+    startGPS(true);
+  },
   plate: enlargePlate,
   toggleMap: () => setReadingMap(!reader.open),
   locateStory: () => setReadingMap(true),
   close: () => $('modal').close(),
   quiz: () => {
+    resetNotice();
     quiz = [];
     prefs();
   },
@@ -652,7 +696,6 @@ const controls = {
   arrive,
   gps: locate,
   fit: () => {
-    foldLetter();
     releaseFollow();
     fly(limitCamera(fitCamera(district), district));
   },

@@ -1,6 +1,9 @@
 const mapCredit = `<div class="credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>`;
+// 统一使用线描星号，避免移动端把符号替换成 emoji 或缺字框。
+const starMark = `<svg class="starMark" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 1v18M1 10h18M3.64 3.64l12.72 12.72M3.64 16.36 16.36 3.64" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>`;
 const atlasBox = [1800, -820, 2720, 2800];
-const center = [3192, 559];
+const center = [3188, 561];
+const metroBox = [-32768, -24576, 65536, 65536];
 const worldToXY = ({ longitude, latitude }) => [
   ((longitude + 180) / 360) * 2 ** 26 - 13720 * 4096,
   (1 - Math.asinh(Math.tan((latitude * Math.PI) / 180)) / Math.PI) * 2 ** 25 - 6694 * 4096,
@@ -40,17 +43,16 @@ const dimensions = () => [$('plane').clientWidth, $('plane').clientHeight];
 function fitCamera(local) {
   const [w, h] = dimensions(),
     [x, y] = local ? center : cityCenter;
-  const s = local ? Math.min((w - 70) / 915, Math.max(140, h - 210) / 900) : Math.max(w / 10550, h / 23200);
-  // 小屏首次进入时给信笺预留上沿，确保最北侧路口也能点击。
-  const clearance = h > 740 ? 230 : 201;
-  const inset =
-    local && store.who === null ? Math.max(0, clearance - (h / 2 + (stops[2].xy[1] - y) * s)) : 0;
+  const s = local
+    ? Math.min((w - 68) / 1000, Math.max(150, h - 265) / 1000)
+    : Math.max(w / 10550, h / 23200);
+  const inset = local ? Math.max(0, (h < 700 ? 181 : 204) - (h / 2 + (places[2].map[1] - y) * s)) : 0;
   return { x, y: y - inset / s, s };
 }
 function limitCamera(c, local) {
   const [w, h] = dimensions(),
     fit = fitCamera(local).s;
-  const [x, y, width, height] = local ? atlasBox : cityBox;
+  const [x, y, width, height] = local ? atlasBox : metroBox;
   c.s = clamp(
     c.s,
     Math.max(w / width, h / height, fit * (local ? 0.72 : 0.82)),
@@ -91,11 +93,11 @@ function bookMarkup() {
 function mountMap(playIntro = true) {
   app.innerHTML = `<section class="walk cityMode" id="stage">
  <div class="plane" id="plane" aria-label="上海故事地图">
- <img class="terrain" id="town" src="${asset('assets/wide.webp')}" alt=""><img class="terrain" id="streets" src="${asset('assets/blocks.webp')}" alt="">
- <div id="volumes"><svg id="boundaries" aria-hidden="true"><g>${books.map(({ outline }, i) => `<path d="${inkPath(outline)}" data-region="${i}"/>`).join('')}</g></svg><div id="covers">${bookMarkup()}</div></div><div id="routes" inert><svg aria-hidden="true" id="roads"></svg><div id="pins"></div></div><div id="myLocation" hidden role="img" aria-label="我的位置"><i></i></div></div>
+ <img class="terrain" id="metro" src="${asset('assets/metro.webp')}" alt=""><img class="terrain" id="town" src="${asset('assets/wide.webp')}" alt=""><img class="terrain" id="streets" src="${asset('assets/blocks.webp')}" alt="">
+ <div id="volumes"><svg id="boundaries" aria-hidden="true"><g>${books.map(({ outline }, i) => `<path d="${inkPath(outline)}" data-region="${i}"/>`).join('')}</g></svg><div id="covers">${bookMarkup()}</div><div id="cityFinds"></div></div><div id="routes" inert><svg aria-hidden="true" id="roads"></svg><div id="pins"></div></div><div id="myLocation" hidden role="img" aria-label="我的位置"><i></i><svg class="compass" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16.2" fill="#332623" stroke="#fffaf0" stroke-width="2.6"/><circle cx="18" cy="18" r="12.8" fill="none" stroke="#d8ad72" stroke-width=".9"/><path d="M18 4.6V8m0 20v3.4M4.6 18H8m20 0h3.4" stroke="#ffefca" stroke-width="1.3"/><path d="M18 6.8 23 22 18 19 13 22Z" fill="#fff5da"/><path d="M18 29.2 14.7 22.8 18 20.8 21.3 22.8Z" fill="#d2a26b"/></svg></div></div>
  <div id="mapNav"></div><div class="mapTools">${btn('zin', '＋', 'zoom')}${btn('zout', '−', 'zoom')}${btn('fit', '⛶', 'fit')}${btn('gps', '<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>', 'gps')}</div>
  <button class="testDesk" data-act="sessions" aria-label="测试：新建漫游与漫游历史"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></svg>测试</button>
- <div id="locationReadout" role="status" hidden></div><aside id="sheet" class="sheet" hidden></aside></section><div id="pages"></div>`;
+ <button id="locationReadout" data-act="gps" aria-live="polite">${pinGlyph}我的位置</button><aside id="sheet" class="sheet" hidden></aside></section><div id="pages"></div>`;
   ['放大', '缩小', '全览', '我的位置'].forEach((name, i) =>
     app.querySelectorAll('.mapTools button')[i].setAttribute('aria-label', name),
   );
@@ -104,14 +106,15 @@ function mountMap(playIntro = true) {
   refreshNav();
   drawAtlas();
   if (playIntro && !reduced()) intro();
+  restorePermission();
 }
 function intro() {
   const stage = $('stage');
   stage.classList.add('opening');
   stage.insertAdjacentHTML(
     'beforeend',
-    `<button id="intro" aria-label="跳过片头"><span class="plate" aria-hidden="true"></span>
-  <span class="imprint">SHANGHAI <i>✳</i> ECHOES</span>
+    `<button id="intro" aria-label="跳过片头"><span class="plate" aria-hidden="true">${starMark}${starMark}</span>
+  <span class="imprint">SHANGHAI ${starMark} ECHOES</span>
   <span class="impressionNo">上 海 故 事 地 图</span>
   <span class="subtitle">你走过的街道，也曾是别人的世界。</span></button>`,
   );
@@ -160,65 +163,66 @@ function intro() {
 }
 const invitation = {
   intro: '我叫阿生，十六岁，在南京路卖报。',
-  reason: '每天忙着送报，顾不上看街景。',
-  ask: '你能替我慢慢走一遍吗？',
+  reason: '一九三六年冬天，我在望平街领到一摞晨报。刚跑过钟表铺，风把我夹在报袋里的小地图吹走了。',
+  ask: '我还记得九件小事，却想不起它们各自的门牌。你能替我把这些地方找回来吗？',
 };
-function greet() {
-  if (store.order.length || store.who !== null || $('greeting')) return;
-  $('mapNav').insertAdjacentHTML(
-    'beforeend',
-    `<button id="greeting" data-act="profile">
-    ${pic(characterArt('meet', 0), '报童阿生')}<span><b>一九三六年 · 上海</b>
-    ${invitation.intro}${invitation.reason}<strong>${invitation.ask}</strong></span></button>`,
-  );
+function companion() {
+  const count = store.order.length;
+  const text =
+    count === 9
+      ? '九处集齐，收下今天的特刊。'
+      : count
+        ? `已找回 ${count} / 9 处 · 沿街继续找`
+        : '沿南京东路，找回九处记忆';
+  return `<button id="greeting" data-act="profile" aria-label="同行故事与玩法">${pic(characterArt('meet', store.who ?? 0), '')}<span><strong>今天，陪阿生走一程</strong><small>${text}</small></span><b>故事与玩法 ›</b></button>`;
 }
-function foldLetter() {
-  const note = $('greeting');
-  if (!note) return;
-  if (reduced()) {
-    note.remove();
-    return;
-  }
-  note.inert = true;
-  note.animate(
-    [
-      { transform: 'none', opacity: 1 },
-      { transform: 'translateY(-32px) scale(.82)', opacity: 0 },
-    ],
-    { duration: 230, easing: 'ease-in', fill: 'forwards' },
-  ).onfinish = () => note.remove();
+function cityFinds() {
+  const total = store.order.length;
+  $('cityFinds').innerHTML = total
+    ? `<button data-act="finds" class="cityFinds" aria-label="查看已找回的 ${total} 处故事">${pinGlyph}${storyName(store.order.at(-1))}${total > 1 ? ' 等 ' + total + ' 处' : ''}</button>${store.order.map((id) => `<i class="cityDot" data-id="${id}" aria-hidden="true"></i>`).join('')}`
+    : '';
+  $('volumes').classList.toggle('hasFinds', !!total);
 }
 function refreshNav() {
   const total = store.order.length;
   $('mapNav').innerHTML = district
-    ? `<div class="mapbar">${back('home')}<b class="song">南京东路</b>${btn('profile', total ? '阿生' : '阿生的信', 'link')}${total ? btn('shelf', '票夹 ' + total, 'label') + btn('finish', '出报', 'link') : ''}</div>
- <div class="mapkey"><b>● 可去</b>${total ? '　<i>● 已读</i>' : ''}　○ 未解锁${store.who === null ? '' : '　✳ 推荐'}</div><button data-act="speak" class="player" hidden></button>`
+    ? `<div class="mapbar">${back('home')}<b class="song">南京东路</b>${total ? btn('shelf', '票夹 ' + total, 'label') + btn('finish', '出报', 'link') : '<span class="chapter">替我慢慢走一遍</span>'}</div>
+ ${companion()}<div class="mapkey"><b>● 线索</b>${total ? '　<i>● 已点亮</i>' : ''}　○ 待解锁${recommendation() === null ? '' : `　${starMark} 推荐`}</div><button data-act="speak" class="player" hidden></button>`
     : `<div class="worldbar"><h1>街有回音</h1>${btn('info', '刊记', 'label')}</div>`;
+  cityFinds();
   $('volumes').inert = district;
   $('routes').inert = !district;
   $('stage').classList.toggle('cityMode', !district);
   document.title = district ? '南京东路 · 替我慢慢走一遍' : '街有回音 · 上海故事地图';
-  $('volumes').querySelector('.openBook em').textContent = total ? `续走 ${total}/9` : '开启漫游';
+  $('volumes').querySelector('.openBook em').textContent = total ? '继续漫游' : '开启漫游';
   if (district) {
     refreshPins();
     updatePlayer();
   }
 }
-function refreshPins() {
+function recommendation() {
+  if (store.who === null) return null;
   const near = adjacent(store.now),
     last = store.notes[store.now];
   const suggest = (kind) => near.find((n) => !store.notes[n] && stops[n].kind === kind);
-  const star =
-    store.who === null
-      ? null
-      : (suggest(friends.find((f) => f[3] === last?.word)?.[5]) ?? suggest(friend()[5]));
+  return (
+    suggest(friends.find((f) => f[3] === last?.word)?.[5]) ??
+    suggest(friend()[5]) ??
+    near.find((n) => !store.notes[n]) ??
+    null
+  );
+}
+function refreshPins() {
+  const near = adjacent(store.now);
+  const star = recommendation();
   $('pins').innerHTML = stops
     .map((s, id) => {
       const done = store.order.indexOf(id),
         here = id === store.now,
         open = near.includes(id);
-      const state = here ? 'here' : done >= 0 ? 'done' : open ? 'new' : 'lock';
-      return `<button data-act="pick" data-id="${id}" aria-label="${locationName(id)}${star === id ? '，阿生推荐' : ''}" class="pin ${state}"><span>${done >= 0 ? done + 1 : here ? (id === startId ? '起' : '在') : open ? '?' : ''}</span>${star === id ? '<i>✳</i>' : ''}</button>`;
+      const state = done >= 0 ? 'done' : open || here ? 'new' : 'lock';
+      const text = done >= 0 ? storyName(id) : state === 'new' ? clues[id].title : '待解锁';
+      return `<button data-act="pick" data-id="${id}" aria-label="${text}${star === id ? '，阿生推荐' : ''}" class="pin ${state} ${here ? 'here' : ''}"><span>${done >= 0 ? done + 1 : state === 'new' ? '?' : ''}</span>${done >= 0 ? `<b>${storyName(id)}</b>` : ''}${star === id ? starMark : ''}</button>`;
     })
     .join('');
 }
@@ -228,6 +232,7 @@ function drawAtlas() {
     s = view.s;
   const P = ([x, y]) => [w / 2 + (x - view.x) * s, h / 2 + (y - view.y) * s + lookY];
   for (const [name, box] of [
+    ['metro', metroBox],
     ['town', cityBox],
     ['streets', atlasBox],
   ]) {
@@ -241,6 +246,17 @@ function drawAtlas() {
   displayLocation(P, w, h);
   if (!district || flight) {
     const bookScale = String(clamp(s / fitCamera(false).s, 0.83, 1.28));
+    const found = $('cityFinds').firstElementChild;
+    if (found) {
+      const [x, y] = P(books[0].xy);
+      found.style.left = x + 'px';
+      found.style.top = y + 'px';
+      for (const dot of $('cityFinds').querySelectorAll('.cityDot')) {
+        const [u, v] = P(storyPoint(Number(dot.dataset.id)));
+        dot.style.left = u + 'px';
+        dot.style.top = v + 'px';
+      }
+    }
     const [left, top] = P([0, 0]);
     $('boundaries').firstElementChild.setAttribute('transform', `translate(${left} ${top}) scale(${s})`);
     [...$('covers').children].forEach((book, i) => {
@@ -253,7 +269,19 @@ function drawAtlas() {
   if (!district && !flight) return;
   const line = (pts, css) =>
     `<polyline points="${pts.map(P).join(' ')}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${css}/>`;
-  const grid = links.map(([a, b]) => line(segment(a, b), 'stroke="#926f59" stroke-width="1.6"')).join('');
+  const grid = adjacent(store.now)
+    .map((id) => line(segment(store.now, id), 'stroke="#a47758" stroke-dasharray="3 5" stroke-width="1.5"'))
+    .join('');
+  const ranges = places
+    .map((p, id) =>
+      p.range && available(id)
+        ? line(
+            p.range,
+            `stroke="${store.notes[id] ? '#563739' : '#c53722'}" stroke-opacity=".25" stroke-width="10"`,
+          )
+        : '',
+    )
+    .join('');
   const path =
     store.path.length > 1 ? line(walkPoints(store.path), 'stroke="#563739" stroke-width="4"') : '';
   const pending =
@@ -261,22 +289,23 @@ function drawAtlas() {
       ? line(segment(store.now, selected), 'stroke="#ce3421" stroke-dasharray="4 6" stroke-width="3.6"')
       : '';
   const names = labels
-    .filter(([x, y]) => !stops.some((p) => Math.hypot(x - p.xy[0], y - p.xy[1]) * s < 38))
+    .filter(([x, y]) => !places.some((p) => Math.hypot(x - p.map[0], y - p.map[1]) * s < 46))
     .map(
       ([x, y, a, t]) =>
         `<text transform="translate(${P([x, y])}) rotate(${a})" text-anchor="middle">${t}</text>`,
     )
     .join('');
-  $('roads').innerHTML = reader ? drawReadingMap(P, w) : grid + path + pending + names;
+  $('roads').innerHTML = reader ? drawReadingMap(P, w) : grid + ranges + path + pending + names;
   [...$('pins').children].forEach((pin, id) => {
-    const [x, y] = P(stops[id].xy);
+    const [x, y] = P(storyPoint(id));
+    pin.classList.toggle('labelLeft', x > w * 0.65);
     pin.style.left = x + 'px';
     pin.style.top = y + 'px';
     pin.classList.toggle('selected', selected === id);
   });
   $('plane').classList.toggle('compact', s < 0.26);
 }
-function fly(to, ms = 380, dy = 0) {
+function fly(to, ms = 380, dy = 0, after = null) {
   cancelAnimationFrame(flight);
   const start = performance.now(),
     from = cameraState(),
@@ -303,7 +332,8 @@ function fly(to, ms = 380, dy = 0) {
     drawAtlas();
     if (!flight) {
       $('stage').classList.remove('flying');
-      if (crossing && district) greet();
+      after?.();
+
       if (pendingFix) {
         pendingFix = false;
         if (following && view.gps) recenterGPS();
@@ -312,21 +342,20 @@ function fly(to, ms = 380, dy = 0) {
   }
   step(start);
 }
-function travel(local) {
+function travel(local, afterTravel = null) {
   releaseFollow();
   if (flight) cancelAnimationFrame(flight);
   if (local) cityView = cameraState();
-  else streetView = cameraState();
+  else streetView = view.gps ? null : cameraState();
   district = local;
   selected = null;
   closeSheet();
   refreshNav();
   $('stage').classList.add('flying');
   const target = local ? streetView : cityView;
-  fly(limitCamera({ ...(target || fitCamera(local)) }, local), 920);
+  fly(limitCamera({ ...(target || fitCamera(local)) }, local), 920, 0, afterTravel);
 }
 function zoom(factor, x = 0, y = 0) {
-  foldLetter();
   releaseFollow();
   cancelAnimationFrame(flight);
   flight = 0;
@@ -371,7 +400,6 @@ function bindAtlas() {
     if (!dragged && Math.hypot(dx, dy) < 5) return;
     root.setPointerCapture(e.pointerId);
     dragged = true;
-    foldLetter();
     releaseFollow();
     if (flight) {
       cancelAnimationFrame(flight);
@@ -402,11 +430,33 @@ function bindAtlas() {
     }
     if (e.target.hasAttribute('data-region')) atlas(Number(e.target.dataset.region));
     else if (selected !== null && !e.target.closest('button')) map();
+    else if (district && !e.target.closest('button')) {
+      const [dx, dy] = localPoint(e);
+      const id = streetHit([view.x + dx / view.s, view.y + dy / view.s], 18 / view.s);
+      if (id !== null) pick(id);
+    }
   };
   root.onwheel = (e) => {
     e.preventDefault();
     if (!flight) zoom(e.deltaY > 0 ? 0.88 : 1.14, ...localPoint(e));
   };
+}
+function locationState(text) {
+  const el = $('locationReadout');
+  el.hidden = false;
+  el.textContent = text;
+}
+async function restorePermission() {
+  const root = $('stage');
+  if (!isSecureContext || !navigator.geolocation || !navigator.permissions?.query) return;
+  try {
+    const permission = await navigator.permissions.query({ name: 'geolocation' });
+    if (!root.isConnected || watchId !== null) return;
+    if (permission.state === 'granted' && sessionStorage.getItem('echoGpsOff') !== 'yes') startGPS(false);
+    if (permission.state === 'denied') locationState('未授权定位 · 查看设置');
+  } catch {
+    /* 部分移动浏览器不支持查询，继续保留手动按钮。 */
+  }
 }
 let watchId = null,
   following = false,
@@ -418,7 +468,7 @@ function stopLocation() {
   pendingFix = false;
   view.gps = null;
   $('myLocation').hidden = true;
-  $('locationReadout').hidden = true;
+  locationState('显示我的位置');
   updateLocateButton();
 }
 function updateLocateButton() {
@@ -436,6 +486,20 @@ function displayLocation(P, w, h) {
   }
   const [x, y] = P(gps.xy);
   el.hidden = x < 0 || x > w || y < 0 || y > h;
+  el.classList.toggle(
+    'onStory',
+    district &&
+      !reader &&
+      places.some((p) => Math.hypot(p.map[0] - gps.xy[0], p.map[1] - gps.xy[1]) * view.s < 20),
+  );
+  if (!following && !reader) {
+    const dist = Math.hypot(gps.xy[0] - center[0], gps.xy[1] - center[1]) * earthScale;
+    const away = dist < 1000 ? Math.round(dist) + ' 米' : (dist / 1000).toFixed(1) + ' 公里';
+    const message = el.hidden
+      ? `位置在图外 · 距街区约 ${away}`
+      : `我的位置 · 精度约 ${Math.round(gps.accuracy)} 米`;
+    if ($('locationReadout').textContent !== message) locationState(message);
+  }
   el.style.left = x + 'px';
   el.style.top = y + 'px';
   el.style.setProperty(
@@ -449,7 +513,7 @@ function recenterGPS() {
     accuracy,
   } = view.gps;
   const inside = ([u, v, w, h]) => x >= u && x <= u + w && y >= v && y <= v + h;
-  if (!inside(cityBox)) {
+  if (!inside(metroBox)) {
     $('myLocation').hidden = true;
     const lat = (y) => Math.atan(Math.sinh(Math.PI * (1 - (2 * (6694 + y / 4096)) / 16384)));
     const a = lat(y),
@@ -465,20 +529,23 @@ function recenterGPS() {
           ),
         ),
       );
-    $('locationReadout').textContent = `图外 · 距南京东路约 ${km.toFixed(1)} 公里`;
+    locationState(`图外 · 距南京东路约 ${km.toFixed(1)} 公里`);
     $('locationReadout').hidden = false;
     return;
   }
   const change = district && !inside(atlasBox);
   if (change) {
-    streetView = cameraState();
+    streetView = null;
     district = false;
     selected = null;
     closeSheet();
     refreshNav();
     $('stage').classList.add('flying');
   }
-  const target = limitCamera({ x, y, s: change ? fitCamera(false).s * 1.55 : view.s }, district);
+  const target = limitCamera(
+    { x, y, s: change || (!district && !inside(cityBox)) ? fitCamera(false).s * 1.4 : view.s },
+    district,
+  );
   $('locationReadout').hidden = false;
   $('locationReadout').textContent = `我的位置 · 精度约 ${Math.round(accuracy)} 米`;
   fly(target, change ? 850 : 360);
@@ -498,6 +565,7 @@ function locationError(error) {
     return;
   }
   stopLocation();
+  locationState(error.code === 1 ? '未授权定位 · 查看设置' : '定位未成功 · 点此重试');
   toast(
     error.code === 1
       ? '定位未授权。请在浏览器的站点设置里允许位置访问。'
@@ -505,19 +573,39 @@ function locationError(error) {
   );
 }
 function locate() {
-  foldLetter();
-  if (!isSecureContext) return toast('此地址不能定位。请用 HTTPS 打开，或直接点路口漫游。');
-  if (!navigator.geolocation) return toast('这个浏览器无法定位，仍可点路口漫游。');
-  if (following) return stopLocation();
-  following = true;
-  if (watchId !== null) {
-    updateLocateButton();
-    if (view.gps) recenterGPS();
-    else stopLocation();
+  if (!isSecureContext) {
+    locationState('需 HTTPS · 无法定位');
+    return toast('请用系统浏览器打开 HTTPS 网页，再允许定位。');
+  }
+  if (!navigator.geolocation) return toast('请用 Safari 或 Chrome 打开，允许网站使用位置。');
+  if (following) {
+    stopLocation();
+    try {
+      sessionStorage.setItem('echoGpsOff', 'yes');
+    } catch {}
     return;
   }
-  $('locationReadout').hidden = false;
-  $('locationReadout').textContent = '正在定位…';
+  if ($('locationReadout').textContent.includes('未授权'))
+    return popup(
+      `<div class="between"><h2>打开位置权限</h2>${btn('close', '×', 'icon')}</div><p>请先开启手机的定位服务，再在 Safari 或 Chrome 的网站设置中允许此网站访问位置。聊天软件内打不开时，改用系统浏览器。</p>${btn('retryGPS', '再试一次', 'solid hot')}`,
+    );
+  if (watchId !== null) {
+    following = true;
+    updateLocateButton();
+    if (view.gps) recenterGPS();
+    else locationState('正在定位…');
+    return;
+  }
+  startGPS(true);
+}
+function startGPS(follow) {
+  if (watchId !== null) return;
+  following = follow;
+  locationState('正在定位…');
+  if (follow)
+    try {
+      sessionStorage.removeItem('echoGpsOff');
+    } catch {}
   try {
     watchId = navigator.geolocation.watchPosition(locationFix, locationError, {
       enableHighAccuracy: true,
@@ -527,13 +615,16 @@ function locate() {
     updateLocateButton();
   } catch {
     stopLocation();
-    toast('无法开启定位，请检查浏览器的位置权限。');
+    locationState('无法定位 · 点此重试');
   }
 }
 function releaseFollow() {
   if (!following) return;
   following = false;
-  $('locationReadout').hidden = true;
+  pendingFix = false;
   updateLocateButton();
 }
 window.addEventListener('pagehide', stopLocation);
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) restorePermission();
+});

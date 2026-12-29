@@ -82,7 +82,7 @@ function impression(c, x, y, title) {
   c.restore();
 }
 const noteImage = (id) => store.notes[id].photo || store.notes[id].composite || scene(id);
-const recordLine = (n) => n.text || (n.photo ? '用一张照片，记下这个路口。' : '用一段声音，留住这个路口。');
+const recordLine = (n) => n.text || (n.photo ? '用一张照片，记下这一处。' : '用一段声音，留住这一处。');
 function caption(id) {
   const n = store.notes[id];
   return n.photo
@@ -116,7 +116,7 @@ async function makeTicket(id) {
   fillPic(c, img, 0, 85, 780, 522);
   box(c, 0, 554, 780, 53, '#26110bb5');
   type(c, caption(id), 37, 569, 22, { color: paper });
-  type(c, locationName(id), 38, 644, 26, { color: red });
+  type(c, places[id].name, 38, 644, 26, { color: red });
   type(c, dateText(n.time, true), 742, 644, 24, { align: 'right' });
   type(c, s.title, 36, 700, 53, { bold: true, max: 700 });
   paragraph(c, recordLine(n), 38, 793, 700, 29, 4);
@@ -148,7 +148,7 @@ async function makeTicket(id) {
   return c.canvas.toDataURL('image/png');
 }
 function routePlot(c, x, y, w, h) {
-  const project = ([a, b]) => [x + ((a - 2680) * w) / 1040, y + ((b - 55) * h) / 1030];
+  const project = ([a, b]) => [x + ((a - 2630) * w) / 1120, y + ((b - 10) * h) / 1130];
   function path(pts, color, width) {
     c.beginPath();
     c.strokeStyle = color;
@@ -159,7 +159,7 @@ function routePlot(c, x, y, w, h) {
   links.forEach(([a, b]) => path(segment(a, b), '#b29b87', 3));
   path(walkPoints(store.path), palette.red, 6);
   store.order.forEach((id, i) => {
-    const [a, b] = project(stops[id].xy);
+    const [a, b] = project(storyPoint(id));
     c.beginPath();
     c.fillStyle = palette.ink;
     c.arc(a, b, 16, 0, 7);
@@ -188,8 +188,8 @@ async function printLead(c, id) {
   type(c, caption(id), 46, 827, 20, { color: palette.grey, max: 590 });
   type(c, '今日行踪', 688, 377, 32, { bold: true });
   routePlot(c, 691, 441, 330, 270);
-  type(c, `${store.order.length} 个路口 · ${friend()[0]}`, 687, 744, 25, { color: red, max: 337 });
-  type(c, '手动到站记录 · 路线示意', 687, 791, 21);
+  type(c, `${store.order.length} 处发现 · ${friend()[0]}`, 687, 744, 25, { color: red, max: 337 });
+  type(c, '故事地点 · 探索顺序', 687, 791, 21);
   box(c, 46, 877, 988, 2, ink);
   type(c, '读者与报童  /  虚构通信', 47, 904, 26, { color: red, bold: true });
   paragraph(c, personal(id).replace(/\n+/g, ' '), 46, 955, 980, 27, 6);
@@ -213,7 +213,7 @@ async function column(c, id, i, { y, factOffset }) {
   const x = i % 2 ? 560 : 48,
     n = store.notes[id],
     s = stops[id];
-  type(c, `${i + 1}  ${locationName(id)}`, x, y, 28, { bold: true, max: 460 });
+  type(c, `${i + 1}  ${places[id].name}`, x, y, 28, { bold: true, max: 460 });
   fillPic(c, await loadPic(noteImage(id)), x, y + 55, 468, 193);
   type(c, `${dateText(n.time, true)}  ${caption(id)}`, x, y + 261, 18, { color: palette.grey, max: 465 });
   paragraph(c, recordLine(n), x, y + 303, 466, 23, 5);
@@ -244,7 +244,7 @@ async function makePaper() {
     const n = store.notes[id],
       y = end + i * 233;
     box(c, 46, y, 988, 2, ink);
-    type(c, '读者来信  /  ' + locationName(id), 46, y + 17, 27, { color: red, bold: true });
+    type(c, '读者来信  /  ' + places[id].name, 46, y + 17, 27, { color: red, bold: true });
     paragraph(
       c,
       [n.reply && '我的回音：' + n.reply, n.ask && '寄往未来：' + n.ask].filter(Boolean).join('\n'),
@@ -279,7 +279,7 @@ function poseStrip(active) {
   const ids = [current, ...store.order.filter((id) => id !== current)];
   const items = ids.map(
     (id) =>
-      `<button data-act="pose" data-id="${id}" aria-pressed="${id === active}" aria-label="${locationName(id)} · ${stops[id].action}">${pic(poseArt(id))}${stops[id].action}</button>`,
+      `<button data-act="pose" data-id="${id}" aria-pressed="${id === active}" aria-label="${places[id].name} · ${stops[id].action}">${pic(poseArt(id))}${stops[id].action}</button>`,
   );
   return `<div class="poses"><div class="between"><b>阿生的姿势</b><small>已收集 ${ids.length} / 9</small></div>
  <div class="poseRail">${items.join('')}${ids.length < 9 ? '<small>再走一站<br>解锁新姿势</small>' : ''}</div></div>`;
@@ -388,7 +388,7 @@ async function paintPortrait() {
   c.restore();
   box(c, 0, 977, 900, 73, palette.paper);
   type(c, '街有回音   /   ' + (m.example ? '样张 · ' : '') + '创意合成', 24, 1000, 24, { bold: true });
-  type(c, locationName(current), 876, 1000, 24, { align: 'right' });
+  type(c, storyName(current), 876, 1000, 24, { align: 'right' });
   const spot = places[current];
   $('shotinfo').innerHTML = m.example
     ? `示例 · ${spot.sample} ${sources[spot.credit] ? `<a href="${sources[spot.credit][1]}" target="_blank" rel="noopener">图源 ↗</a>` : '· 太平洋摄影'}`
@@ -398,9 +398,9 @@ function output(url, title, kind, backTo) {
   downloadURL = url;
   show(
     `${bar(title, backTo)}
- ${kind === 'paper' && store.order.length > 1 ? `<p class="small">换头版</p><div class="picks">${store.order.map((id, i) => btn('cover', pic(noteImage(id), locationName(id)) + `<span>第 ${i + 1} 站</span>`, (store.cover ?? store.order[0]) === id ? 'chosen' : '', id)).join('')}</div>` : ''}
+ ${kind === 'paper' && store.order.length > 1 ? `<p class="small">换头版</p><div class="picks">${store.order.map((id, i) => btn('cover', pic(noteImage(id), places[id].name) + `<span>第 ${i + 1} 站</span>`, (store.cover ?? store.order[0]) === id ? 'chosen' : '', id)).join('')}</div>` : ''}
  <img class="outimage ${kind}" alt="${title}" src="${url}">
- ${kind === 'paper' ? `<div class="farewell">${pic(characterArt('bye'), '回头挥手的阿生')}<p>${store.order.length === 9 ? '九个路口，你都替我看过了。' : '今天就走到这里吧。'}<br>下次街角见！<small>一九三六年 · 阿生</small></p></div>` : ''}
+ ${kind === 'paper' ? `<div class="farewell">${pic(characterArt('bye'), '回头挥手的阿生')}<p>${store.order.length === 9 ? '九处记忆，你都替我找回来了。' : '今天就走到这里吧。'}<br>下次街角见！<small>一九三六年 · 阿生</small></p></div>` : ''}
  <div class="footactions actionline">${btn('map', '回到街上', 'outline')}${btn('save', '保存图片')}</div>`,
     'output',
   );

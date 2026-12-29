@@ -73,7 +73,7 @@ function drawReadingMap(P, w) {
   const near = Math.hypot(u - x, v - y) < 39 || !reader.open;
   const origin = near
     ? ''
-    : `<circle cx="${u}" cy="${v}" r="6" fill="#fffaf0" stroke="#503834" stroke-width="2"/><text x="${clamp(u + (u > w - 56 ? -35 : u < 56 ? 35 : u >= x ? 35 : -35), 28, w - 28)}" y="${v + (u < 56 || u > w - 56 ? 19 : 4)}" text-anchor="middle">故事路口</text>`;
+    : `<circle cx="${u}" cy="${v}" r="6" fill="#fffaf0" stroke="#503834" stroke-width="2"/><text x="${clamp(u + (u > w - 56 ? -35 : u < 56 ? 35 : u >= x ? 35 : -35), 28, w - 28)}" y="${v + (u < 56 || u > w - 56 ? 19 : 4)}" text-anchor="middle">路口</text>`;
   const range =
     !photo && p.range
       ? `<polyline points="${p.range.map(P).join(' ')}" fill="none" stroke="#bb3723" stroke-opacity=".46" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`

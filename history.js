@@ -50,7 +50,7 @@ async function openWalk() {
   return walk;
 }
 function saveProgress(table) {
-  const viewport = district ? savedCamera() : streetView;
+  const viewport = view.gps ? null : district ? savedCamera() : streetView;
   if (viewport) store.viewport = { ...viewport };
   writeWalk(table, store);
 }
@@ -71,7 +71,12 @@ async function historyPanel() {
     .map(({ id, now, who, started, count }) => {
       const active = id === store.id;
       const name = who === null ? '尚未选择阿生' : friends[who][0];
-      const title = who === null && !count && now === startId ? '新的漫游' : locationName(now);
+      const title =
+        who === null && !count && now === startId
+          ? '新的漫游'
+          : count
+            ? places[now].name
+            : clues[now].street;
       return `<div class="sessionRow ${active ? 'currentWalk' : ''}">
       <button class="resumeWalk" data-act="resumeWalk" data-id="${id}">
         <small>${dateText(started, true)} · ${count} / 9 站</small>

@@ -81,17 +81,22 @@ function impression(c, x, y, title) {
   type(c, '1936', 0, 3, 20, { align: 'center', color: palette.red });
   c.restore();
 }
-const noteImage = (id) => store.notes[id].photo || store.notes[id].composite || scene(id);
+const noteImage = (id) => {
+  const n = store.notes[id];
+  return (n.staging && n.composite) || n.photo || n.composite || scene(id);
+};
 const recordLine = (n) => n.text || (n.photo ? '用一张照片，记下这一处。' : '用一段声音，留住这一处。');
 function caption(id) {
   const n = store.notes[id];
-  return n.photo
-    ? '我的照片'
-    : n.composite
-      ? n.example
-        ? '街景样张 · 创意拼贴'
-        : '我的合影 · 创意拼贴'
-      : '资料图 · ' + places[id].sample;
+  return n.staging
+    ? '我的合影 · 创意拼贴'
+    : n.photo
+      ? '我的照片'
+      : n.composite
+        ? n.example
+          ? '街景样张 · 创意拼贴'
+          : '我的合影 · 创意拼贴'
+        : '资料图 · ' + places[id].sample;
 }
 const issueNumber = () =>
   dateText(store.started).replaceAll('.', '') + '-' + String(store.started).slice(-4);
@@ -188,7 +193,7 @@ async function printLead(c, id) {
   type(c, caption(id), 46, 827, 20, { color: palette.grey, max: 590 });
   type(c, '今日行踪', 688, 377, 32, { bold: true });
   routePlot(c, 691, 441, 330, 270);
-  type(c, `${store.order.length} 处发现 · ${friend()[0]}`, 687, 744, 25, { color: red, max: 337 });
+  type(c, `${store.order.length} 处发现 · 与阿生同行`, 687, 744, 25, { color: red, max: 337 });
   type(c, '故事地点 · 探索顺序', 687, 791, 21);
   box(c, 46, 877, 988, 2, ink);
   type(c, '读者与报童  /  虚构通信', 47, 904, 26, { color: red, bold: true });
@@ -292,42 +297,47 @@ function selectPose(id, b) {
   $('poseHint').textContent = stops[id].pose;
   return paintPortrait();
 }
-async function camera() {
+function guestOptions() {
+  const visible = [...new Set(store.order.map((i) => places[i].guest).filter(Boolean))];
+  if (!visible.length) return '';
+  return `<div class="guestRail"><b>邀请街坊</b>${visible.map((key) => btn('guest', pic(guestArt(key)) + guests[key], 'guest', key)).join('')}</div>`;
+}
+function addGuest(_, button) {
+  const m = composition,
+    key = button.dataset.id;
+  m.guest = m.guest === key ? null : key;
+  m.gx = m.x > 0.5 ? 0.24 : 0.76;
+  m.gy = clamp(m.y - m.h * 0.055, 0.35, 0.67);
+  for (const b of app.querySelectorAll('.guest'))
+    b.setAttribute('aria-pressed', String(b.dataset.id === m.guest));
+  return paintPortrait();
+}
+async function mountPortrait(pane) {
   const n = store.notes[current];
   const poseId = composition?.poseId ?? (store.order.includes(n.poseId) ? n.poseId : current);
+  const p = places[current];
   composition ??= {
     poseId,
     src: n.photo || scene(current),
     example: !n.photo,
-    x: n.photo ? 0.67 : places[current].pose[0],
-    y: n.photo ? 0.58 : places[current].pose[1],
-    h: n.photo ? 0.64 : places[current].pose[2],
-    tint: false,
+    x: n.photo ? 0.67 : p.pose[0],
+    y: n.photo ? 0.58 : p.pose[1],
+    h: n.photo ? 0.64 : p.pose[2],
+    guest: null,
+    ...n.staging,
   };
-  show(
-    `<div class="readbody"><div class="journal stack"><p id="poseHint">${stops[poseId].pose}</p>
+  pane.innerHTML = `<div class="journal stack"><p id="poseHint">${stops[poseId].pose}</p>
  <div class="compose"><canvas id="composition" width="900" height="1050"></canvas></div>
- ${poseStrip(poseId)}<div class="tools"><label for="size">人物大小</label><input type="range" id="size" min="26" max="95" value="${Math.round(composition.h * 100)}">${btn('tone', composition.tint ? '看原色' : '看网点', 'under')}</div>
- <div id="shotinfo" class="small"></div></div>
- <div class="actionline footactions">${upload('portrait', '换照片')}${btn('compose', '印制合影', 'solid hot')}</div></div>`,
-    'reading photoPage',
-  );
+ <div id="shotinfo" class="small"></div>
+ <div class="tools"><label for="size">人物大小</label><input type="range" id="size" min="26" max="95" value="${Math.round(composition.h * 100)}"></div>
+ ${guestOptions()}${poseStrip(poseId)}</div>
+ <div class="actionline footactions">${captureButtons('portrait')}${btn('compose', '印制合影', 'solid hot')}</div>`;
+  for (const b of pane.querySelectorAll('.guest'))
+    b.setAttribute('aria-pressed', String(b.dataset.id === composition.guest));
   const el = $('composition');
   const active = app.querySelector('.poseRail [aria-pressed=true]');
   active.parentNode.scrollLeft = active.offsetLeft;
-  function move(e) {
-    const r = el.getBoundingClientRect();
-    composition.x = clamp((e.clientX - r.left) / r.width, 0, 1);
-    composition.y = clamp((e.clientY - r.top) / r.height, 0, 1);
-    paintPortrait();
-  }
-  el.onpointerdown = (e) => {
-    el.setPointerCapture(e.pointerId);
-    move(e);
-  };
-  el.onpointermove = (e) => {
-    if (el.hasPointerCapture(e.pointerId)) move(e);
-  };
+  bindPeople(el, composition, paintPortrait);
   $('size').oninput = (e) => {
     composition.h = e.target.value / 100;
     paintPortrait();
@@ -338,20 +348,21 @@ async function paintPortrait() {
   const el = $('composition'),
     m = composition;
   if (!el) return;
-  const { src, poseId } = m;
-  if (m.loaded !== src || m.loadedPose !== poseId) {
+  const { src, poseId, guest } = m;
+  if (m.loaded !== src || m.loadedPose !== poseId || m.loadedGuest !== guest) {
     const print = app.querySelector('[data-act="compose"]');
     print.disabled = true;
-    if (m.loading?.src === src && m.loading.poseId === poseId) return;
-    const request = { src, poseId };
+    if (m.loading?.src === src && m.loading.poseId === poseId && m.loading.guest === guest) return;
+    const request = { src, poseId, guest };
     m.loading = request;
     try {
-      const [base, boy] = await Promise.all([
+      const [base, boy, companion] = await Promise.all([
         m.loaded === src ? m.base : loadPic(src),
         m.loadedPose === poseId ? m.boy : loadPic(poseArt(poseId)),
+        guest ? (m.loadedGuest === guest ? m.companion : loadPic(guestArt(guest))) : null,
       ]);
       if (!el.isConnected || request !== m.loading) return;
-      Object.assign(m, { base, boy, loaded: src, loadedPose: poseId });
+      Object.assign(m, { base, boy, companion, loaded: src, loadedPose: poseId, loadedGuest: guest });
     } catch {
       if (el.isConnected && m.loading === request) toast('合影加载失败，请重选姿势或更换照片。');
       return;
@@ -362,16 +373,47 @@ async function paintPortrait() {
   // 快速切回已加载的动作时，丢弃还在解码的旧请求。
   m.loading = null;
   app.querySelector('[data-act="compose"]').disabled = false;
-  const c = el.getContext('2d'),
-    h = m.h * 1050,
-    w = (h * 2) / 3;
-  c.save();
-  if (m.tint) c.filter = 'grayscale(90%) sepia(34%) contrast(115%)';
+  const c = el.getContext('2d');
   fillPic(c, m.base, 0, 0, 900, 977);
-  c.restore();
-  if (m.tint) {
-    c.fillStyle = '#64291c30';
-    for (let x = 0; x < 900; x += 6) for (let y = 0; y < 1050; y += 6) c.fillRect(x, y, 2, 2);
+  paintPeople(c, m);
+  box(c, 0, 977, 900, 73, palette.paper);
+  type(c, '街有回音   /   ' + (m.example ? '样张 · ' : '') + '创意合成', 24, 1000, 24, { bold: true });
+  type(c, storyName(current), 876, 1000, 24, { align: 'right' });
+  $('shotinfo').textContent = m.example ? '示例 · ' + places[current].sample : '';
+  el.parentNode.dataset.drag = m.guest ? '拖动两人调整位置' : '拖动阿生';
+}
+function bindPeople(el, m, draw) {
+  let dragGuest = false;
+  function move(e) {
+    const r = el.getBoundingClientRect();
+    const x = clamp((e.clientX - r.left) / r.width, 0, 1),
+      y = (clamp((e.clientY - r.top) / r.height, 0, 1) * el.height) / 1050;
+    if (e.type === 'pointerdown')
+      dragGuest = m.guest && Math.hypot(x - m.gx, y - m.gy) < Math.hypot(x - m.x, y - m.y);
+    if (dragGuest) {
+      m.gx = x;
+      m.gy = y;
+    } else {
+      m.x = x;
+      m.y = y;
+    }
+    draw();
+  }
+  el.onpointerdown = (e) => {
+    el.setPointerCapture(e.pointerId);
+    move(e);
+  };
+  el.onpointermove = (e) => {
+    if (el.hasPointerCapture(e.pointerId)) move(e);
+  };
+}
+function paintPeople(c, m) {
+  const h = m.h * 1050,
+    w = (h * 2) / 3;
+  if (m.companion) {
+    const gh = Math.min(900, h * 1.11),
+      gw = (gh * 2) / 3;
+    c.drawImage(m.companion, m.gx * 900 - gw / 2, m.gy * 1050 - gh / 2, gw, gh);
   }
   c.save();
   if (m.example) {
@@ -386,13 +428,6 @@ async function paintPortrait() {
   c.shadowBlur = 6;
   c.drawImage(m.boy, m.x * 900 - w / 2, m.y * 1050 - h / 2, w, h);
   c.restore();
-  box(c, 0, 977, 900, 73, palette.paper);
-  type(c, '街有回音   /   ' + (m.example ? '样张 · ' : '') + '创意合成', 24, 1000, 24, { bold: true });
-  type(c, storyName(current), 876, 1000, 24, { align: 'right' });
-  const spot = places[current];
-  $('shotinfo').innerHTML = m.example
-    ? `示例 · ${spot.sample} ${sources[spot.credit] ? `<a href="${sources[spot.credit][1]}" target="_blank" rel="noopener">图源 ↗</a>` : '· 太平洋摄影'}`
-    : '';
 }
 function output(url, title, kind, backTo) {
   downloadURL = url;

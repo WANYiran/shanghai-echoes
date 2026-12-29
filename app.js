@@ -6,7 +6,6 @@ const esc = (s) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-const stamp = `<span class="stamp">滬上<br>漫遊<em>1936</em></span>`;
 const back = (to = 'map') =>
   `<button class="icon" aria-label="返回" data-act="${to}"><svg width="25" height="23" viewBox="0 0 26 23"><path d="M24 11H2M11 2l-9 9 9 9" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></button>`;
 const btn = (a, text, cls = 'solid', id = '') =>
@@ -26,7 +25,6 @@ const dateText = (t, clock = false) =>
     })
     .replaceAll('/', '.');
 const fresh = () => ({
-  who: null,
   now: startId,
   path: [startId],
   order: [],
@@ -38,18 +36,35 @@ const fresh = () => ({
 let store = fresh(),
   selected = null,
   current = 0,
-  quiz = [],
   draft = {},
   recording = null,
   fromShelf = false;
-const friend = () => friends[store.who ?? 0];
-let notifyTimer, matchId;
-function toast(msg) {
-  $('notice').textContent = msg;
+let notifyTimer;
+function clearTip() {
   clearTimeout(notifyTimer);
-  notifyTimer = setTimeout(() => ($('notice').textContent = ''), 3400);
+  $('notice').textContent = '';
+  $('notice').classList.remove('unlockTip');
+  app.querySelector('.pin.nextStop')?.classList.remove('nextStop');
+}
+function toast(msg) {
+  clearTip();
+  $('notice').textContent = msg;
+  notifyTimer = setTimeout(clearTip, 3400);
+}
+function lockedTip(id) {
+  clearTip();
+  const next = stepTowards(id),
+    done = !!store.notes[next];
+  const target = done ? storyName(next) : clues[next].street;
+  const step = done ? '先回到' : adjacent(id).includes(next) ? '先记录相邻的' : '沿途逐处点亮，先去';
+  app.querySelector(`.pin[data-id="${next}"]`).classList.add('nextStop');
+  const note = $('notice');
+  note.classList.add('unlockTip');
+  note.innerHTML = `<span><b>${lockMark} ${clues[id].short}还未解锁</b><small>${step}「${target}」</small></span>${btn('pick', done ? '查看' : '去记录', '', next)}`;
+  notifyTimer = setTimeout(clearTip, 5500);
 }
 function popup(text) {
+  clearTip();
   $('modal').innerHTML = text;
   $('modal').showModal();
 }
@@ -59,47 +74,30 @@ function ask(text, action, yes) {
   );
 }
 function resetNotice() {
-  clearTimeout(notifyTimer);
-  $('notice').textContent = '';
+  clearTip();
   if ($('modal').open) $('modal').close();
 }
-let storyScroll = 0,
-  shelfScroll = 0;
+let shelfScroll = 0;
+// 只有票夹、印刷结果需要整屏；同一地点的记录、故事、合影和信件留在同一个 sheet。
 function show(html, cls = 'shelfPage', offset = 0) {
   releaseFollow();
   resetNotice();
   stopNarration();
-  if (recording) stopAudio(true);
-  const pages = $('pages'),
-    prev = pages.firstElementChild;
-
-  if (prev?.classList.contains('storyPage') && cls !== 'shelfPage')
-    storyScroll = prev.querySelector('.journal').scrollTop;
-  const reading = cls.startsWith('reading');
-  if (!reading) leaveReading();
-  if (prev?.classList.contains('shelfPage')) shelfScroll = window.scrollY;
-  closeSheet();
+  const pages = $('pages');
+  if (cls === 'shelfPage' || !reader) closeSheet();
+  else $('sheet').hidden = true;
   $('stage').inert = true;
   $('stage').classList.add('underPage');
   pages.innerHTML = `<section class="screen ${cls}">${html}</section>`;
-  const next = pages.firstElementChild;
-  window.scrollTo(0, reading ? 0 : offset);
-  if (reading) attachReader(cls.includes('photoPage'), offset);
-  if (!reduced()) {
-    const tab = prev?.classList.contains('reading') && next.classList.contains('reading');
-    const origin = tab
-      ? `translateX(${cls.includes('photoPage') ? '12%' : '-12%'})`
-      : prev
-        ? 'translateY(22px)'
-        : 'translateY(30vh)';
-    next.animate(
+  window.scrollTo(0, offset);
+  if (!reduced())
+    pages.firstElementChild.animate(
       [
-        { transform: origin, opacity: tab ? 0.3 : 0 },
+        { transform: 'translateY(24px)', opacity: 0 },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: tab ? 230 : 380, easing: 'cubic-bezier(.2,.78,.18,1)' },
+      { duration: 280, easing: 'ease-out' },
     );
-  }
 }
 async function boot() {
   try {
@@ -130,50 +128,55 @@ function atlas(id) {
 }
 function closeSheet() {
   const sheet = $('sheet');
+  leaveReading();
   sheet.hidden = true;
-  sheet.innerHTML = '';
+  sheet.className = 'sheet';
+  sheet.removeAttribute('style');
+  delete sheet.dataset.dragged;
+  sheet.querySelector('.leaf').replaceChildren();
+  sheet.querySelector('.leaf').hidden = false;
+  sheet.querySelector('.readbody').hidden = true;
+  $('panes').replaceChildren();
+  $('siteAddress').replaceChildren();
   $('stage').classList.remove('hasSheet', 'task');
   $('plane').inert = false;
   $('mapNav').inert = false;
 }
-function paperSheet(body, kind, exit = 'map') {
+function paperSheet(body, kind) {
   resetNotice();
   const sheet = $('sheet'),
     opening = sheet.hidden;
-  const busy = !kind.startsWith('picked');
+  const entry = kind === 'entry';
   $('stage').classList.add('hasSheet');
-  $('stage').classList.toggle('task', busy);
-  $('plane').inert = busy;
-  $('mapNav').inert = busy;
+  $('stage').classList.toggle('task', entry);
+  $('plane').inert = entry;
+  $('mapNav').inert = entry;
   sheet.className = 'sheet ' + kind;
   sheet.hidden = false;
-  sheet.innerHTML = `<button class="grip" aria-label="收起" data-act="${exit}"></button><div class="leaf">${body}</div>`;
-  sheet.scrollTop = 0;
+  const leaf = sheet.querySelector('.leaf');
+  leaf.innerHTML = body;
+  leaf.scrollTop = 0;
+  sheet.querySelector('.pullTab').setAttribute('aria-expanded', String(entry));
   if (!reduced())
-    (opening ? sheet : sheet.lastElementChild).animate(
+    (opening ? sheet : leaf).animate(
       [
         { transform: opening ? 'translateY(100%)' : 'translateY(15px)', opacity: opening ? 1 : 0.2 },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: opening ? 370 : 235, easing: 'cubic-bezier(.2,.78,.2,1)' },
+      { duration: opening ? 350 : 180, easing: 'cubic-bezier(.2,.78,.2,1)' },
     );
-  const grip = sheet.firstElementChild;
-  let y;
-  grip.ontouchstart = (e) => (y = e.touches[0].clientY);
-  grip.ontouchend = (e) => {
-    if (e.changedTouches[0].clientY - y > 24) {
-      e.preventDefault();
-      grip.click();
-    }
-  };
+  positionEntry();
+}
+function positionEntry() {
+  const sheet = $('sheet'),
+    busy = sheet.classList.contains('entry');
   const h = $('plane').clientHeight,
     available = h - sheet.offsetHeight;
-  const pinY = selected === null ? h / 2 : h / 2 + (storyPoint(selected)[1] - view.y) * view.s;
+  const pinY = h / 2 + (storyPoint(selected)[1] - view.y) * view.s;
   const top = busy
     ? 30
     : Math.min($('greeting')?.getBoundingClientRect().bottom + 20 || 130, available - 30);
-  const landing = clamp(pinY, Math.max(30, top), Math.max(30, available - 34));
-  fly(cameraState(), 330, selected === null ? 0 : landing - pinY);
+  fly(cameraState(), 300, clamp(pinY, Math.max(30, top), Math.max(30, available - 34)) - pinY);
 }
 function profile() {
   releaseFollow();
@@ -182,60 +185,18 @@ function profile() {
     closeSheet();
     fly(cameraState(), 220);
   }
-  quiz = [];
-  matchId = store.who ?? 0;
   popup(`<article class="guide"><div class="between"><b class="red">一九三六年 · 上海</b>${btn('close', '×', 'icon')}</div>
-  <div class="guidePortrait">${pic(characterArt('meet', matchId), '报童阿生')}<h2>替我慢慢<br>走一遍</h2></div>
+  <div class="guidePortrait">${pic(characterArt('meet'), '报童阿生')}<h2>替我慢慢<br>走一遍</h2></div>
   <p>${invitation.intro}${invitation.reason}</p><p>${invitation.ask}</p>
-  <h3>怎么帮阿生找回地图？</h3><p>点问号或高亮的街段，看旧照，猜一件阿生的往事。再看一眼今天的街道，替他拍张照、写句话或录段声音。</p>
-  <p>沿途哪里都能停下。每留一份发现，地图就多一个地名。找到一处就能出报，集齐九处是特刊。</p>
-  ${btn('close', store.order.length ? '继续漫游' : '去找第一条线索', 'solid hot')}${store.who === null ? btn('quiz', '选一选今天想怎么逛', 'under') : ''}</article>`);
-}
-function prefs(i = 0) {
-  const [title, opts] = questions[i];
-  paperSheet(
-    `<div class="between">${back(i ? 'prior' : 'profile')}<small>${i + 1} / 3</small>${btn('skip', '跳过', 'under')}</div><h2>${title}</h2>
- <div class="choices">${opts
-   .map((t, j) =>
-     btn(
-       'answer',
-       pic(
-         'assets/ink' +
-           [
-             [7, 1, 4, 8],
-             [5, 3, 2, 0],
-             [6, 8, 7, 4],
-           ][i][j] +
-           '.webp',
-       ) + `<b>${t}</b>`,
-       '',
-       j,
-     ),
-   )
-   .join('')}</div>`,
-    'question',
-  );
-}
-function meet() {
-  if (quiz.length) {
-    const counts = friends.map((_, i) => quiz.filter((x) => x === i).length);
-    matchId = quiz.find((i) => counts[i] === Math.max(...counts));
-  }
-  const matched = quiz.length || store.who !== null;
-  paperSheet(
-    `<div class="between"><b class="red">上海，一九三六年</b>${btn('map', '×', 'icon')}</div>
- <article class="letter"><div class="portrait dots persona-${matchId}">${pic(characterArt('meet', matchId), friends[matchId][0])}${stamp}</div>
- <h2>${matched ? friends[matchId][0] : invitation.intro}</h2><p>${matched ? friends[matchId][1] : invitation.reason}</p>
- <blockquote>${matched ? '今天，陪我走一段吧。' : invitation.ask}</blockquote></article>
- <div class="actionline">${!matched ? btn('begin', '直接出发', 'outline') + btn('quiz', '选漫游偏好', 'solid hot') : btn('begin', '收下这封信', 'solid hot')}</div>`,
-    'person',
-  );
+  <h3>怎么帮阿生找回地图？</h3><p>点地图上的红色标记或高亮街段，写一句、拍张照，或录下你听到的声音。阿生会回一封信，带你看看这里从前的模样。</p>
+  <p>沿途哪里都能停下。每记一处，就能在地图上找回一个地名。点灰色小锁，能看到下一步去哪儿。集齐九处，阿生就送你一份特刊。</p>
+  ${btn('close', store.order.length ? '继续漫游' : '去记下第一处发现', 'solid hot')}</article>`);
 }
 function pick(id) {
-  if (!available(id)) return toast('先解开附近的红色线索，或从已点亮的地方继续。');
+  if (!available(id)) return lockedTip(id);
   releaseFollow();
   selected = id;
-  if (!store.notes[id]) return paperSheet(clueCard(id), 'picked puzzle');
+  if (!store.notes[id]) return observe(id);
   const p = places[id],
     canReturn = adjacent(store.now).includes(id);
   paperSheet(
@@ -269,15 +230,18 @@ function map() {
   downloadURL = null;
   fromShelf = false;
   selected = null;
-  storyScroll = 0;
   shelfScroll = 0;
   const pages = $('pages'),
     sheet = $('sheet');
   const overlay = pages.firstElementChild || (!sheet.hidden && sheet);
+  if (pages.firstElementChild) closeSheet();
   $('stage').classList.remove('underPage');
   const clear = () => {
     if (overlay === sheet) closeSheet();
-    else pages.replaceChildren();
+    else {
+      pages.replaceChildren();
+      closeSheet();
+    }
     $('stage').inert = false;
     updatePlayer();
   };
@@ -330,15 +294,14 @@ function observe(id) {
   const c = clues[id];
   draft = { photo: '', text: '', sound: '' };
   paperSheet(
-    `<div class="between"><b class="red">解开了 · ${c.key}</b>${btn('leave', '×', 'icon')}</div>
- <p class="unsealed">${c.explain}</p>
- <div class="field-sketch">${pic(poseArt(id), stops[id].action)}<p class="prompt">${c.task}</p></div>
+    `<div class="between"><b class="red">${c.street}</b>${btn('leave', '×', 'icon')}</div>
+ <div class="field-sketch">${pic(poseArt(id), stops[id].action)}<div><b>阿生说</b><p>${c.memory}</p></div></div>
+ <p class="prompt">${c.task}</p>
  <textarea id="note" rows="2" maxlength="80" placeholder="${esc(c.example)}" aria-label="今天的记录"></textarea>
- <img id="preview" class="thumb hidden" alt="选中的照片"><div id="sound"></div>
- <div class="photos">${upload('snap', '拍照或选图')}${btn('record', '录音', '')}</div>
+ <div id="photoDraft" hidden><img id="preview" class="thumb" alt="选中的照片">${btn('clearPhoto', '移除', 'under')}</div><div id="sound"></div>
+ <div class="photos">${captureButtons('snap')}${btn('record', '录音', '')}</div>
  ${btn('reveal', c.cta, 'solid hot')}`,
     'entry',
-    'leave',
   );
   $('note').oninput = (e) => (draft.text = e.target.value.trim());
 }
@@ -371,17 +334,7 @@ async function photoChange(input) {
     input.value = '';
   }
   if (!input.isConnected) return;
-  if (input.id === 'snap') {
-    draft.photo = picURL;
-    $('preview').src = picURL;
-    $('preview').classList.remove('hidden');
-    input.nextSibling.textContent = '更换照片';
-    drawAtlas();
-  } else {
-    composition.src = picURL;
-    composition.example = false;
-    await paintPortrait();
-  }
+  await usePhoto(input.id, picURL);
 }
 let micTimer;
 function stopAudio(discard = false) {
@@ -439,12 +392,8 @@ function reveal() {
   if (!draft.text && !draft.photo && !draft.sound) return toast('写一句、拍张照或录段声音。');
   if (store.notes[current]) return story(current);
   if (!available(current)) return;
-  if (!store.order.length && store.who === null) store.started = Date.now();
+  if (!store.order.length) store.started = Date.now();
   moveToStory(current);
-  if (store.who === null) {
-    // 直接漫游的人不做性格判断；第一份记录决定阿生先从什么细节回应。
-    store.who = draft.sound ? 3 : draft.photo ? 1 : stops[current].kind === '写' ? 2 : 0;
-  }
   store.notes[current] = {
     ...draft,
     word: draft.sound ? '人声' : draft.photo ? '光影' : '文字',
@@ -470,62 +419,54 @@ function personal(id) {
     : n.photo
       ? '这张照片我收到了。'
       : '我听见你那边的声音了。';
-  return `${memory}${gift}\n\n${s.line}${s.tie}${before ? friend()[2] : '下一段路，也替我慢慢走一遍吧。'}`;
+  return `${memory}${gift}\n\n${s.line}${s.tie}${before ? '' : '下一段路，也替我慢慢走一遍吧。'}`;
 }
-function echoes(id, n) {
-  const real = store.letters[id];
-  return `<details class="echo" ${n.reply || n.ask ? 'open' : ''}><summary>街坊来信</summary>
- <div class="letterline"><small>${real ? '同一部手机 · 上次漫游的留信' : '来信示例'}</small>
- ${real ? '' : `<p>${esc(visitors[id])}</p>`}<b>${esc(real?.q || stops[id].ask)}</b></div>
- <label>给上一位回一句<textarea id="reply" maxlength="56" rows="2" placeholder="我来时，这里……">${esc(n.reply)}</textarea></label><label>再留一个问题给下一位<textarea id="ask" maxlength="56" rows="2" placeholder="下一次路过，能不能帮我看看……">${esc(n.ask)}</textarea></label>
- ${btn('letter', '把回音夹进报纸', 'outline')}<small>留给这部手机的下一位漫游者。</small>
- <details><summary class="small">街上的一天 · 示例</summary><p>晨｜${visitors[id]}<br>午｜我在拐角听见短短一阵车铃。<br>晚｜灯亮了，路上的影子换了方向。</p></details></details>`;
-}
-function story(id) {
-  if (current !== id) {
-    storyScroll = 0;
-    composition = null;
-  }
-  current = id;
-  const s = stops[id],
-    n = store.notes[id];
-  const place = places[id];
-  const refs = [
-    ...new Set([s.source, s.more, ...place.plates.map((item) => item[1]), ...(place.refs || [])]),
-  ]
-    .filter(Boolean)
-    .map((k) => `<a target="_blank" rel="noopener" href="${sources[k][1]}">${sources[k][0]} ↗</a>`)
-    .join('');
-  show(
-    `<div class="readbody"><article class="journal stack">
- <div class="byline"><span class="red label">已点亮 · ${storyName(id)}</span><h2>${s.title}</h2><small>${dateText(n.time, true)}　／　${esc(n.word)}手记</small></div>
- ${n.photo ? `<figure>${pic(n.photo, '现场记录')}</figure>` : ''}${n.text ? `<p class="mine">${esc(n.text)}</p>` : ''}${n.sound ? `<audio controls src="${n.sound}"></audio>` : ''}
- <section class="break past"><div class="between storyhead"><h3>曾经的这里</h3>${btn('speak', '▷ 听讲解', 'link')}</div>
- ${plateFigure(id, 0)}<p>${place.article[0]}</p><p>${place.article[1]}</p>
- ${plateFigure(id, 1)}<p>${place.article[2]}</p>
- <details class="source"><summary>图文出处</summary>${refs}</details></section>
- <div class="reply">${pic(characterArt('write'), '阿生正在写信')}<small>一九三六</small><h3>阿生的回信</h3><p style="white-space:pre-line">${esc(personal(id))}</p></div>
- ${echoes(id, n)}<button data-act="camera" class="unlocked">${pic(poseArt(id))}<span><small>${store.order.length} / 9</small><b>${s.action} · 合影</b></span><span aria-hidden="true">↗</span></button></article><div class="footactions actionline">${btn('ticket', '看票根', 'outline', id)}${btn(fromShelf ? 'shelf' : 'map', fromShelf ? '回票夹' : '回到街上')}</div></div>`,
-    'reading storyPage',
-    storyScroll,
-  );
+function mountLetters(pane, id) {
+  const n = store.notes[id],
+    previous = store.letters[id],
+    c = clues[id];
+  const sample = previous ? '上一次漫游 · 本机留信' : '来信示例';
+  pane.innerHTML = `<article class="journal echo">
+ <h2>给下一个路过的人</h2><p>看看上一个人经过这里时遇到了什么。你可以回一句，也可以给下一个人留个问题。</p>
+ <blockquote class="letterline"><small>${sample}</small><p>${esc(previous?.q || c.message + ' ' + c.question)}</p></blockquote>
+ <label>回一句<textarea id="reply" rows="2" maxlength="56" placeholder="我来的时候…">${esc(n.reply)}</textarea></label>
+ <label>留给下一位<textarea id="ask" rows="2" maxlength="56" placeholder="说件刚碰到的小事，或问个你想知道的问题">${esc(n.ask)}</textarea></label>
+</article>
+ <div class="footactions actionline">${btn('letter', '收进漫游报', 'solid hot')}${btn('map', '回到街上', 'outline')}</div>`;
   $('reply').onchange = $('ask').onchange = () => saveLetter(false);
 }
-
-function tabs(camera) {
-  return `<div class="tabs">${btn('story', '故事记录', camera ? '' : 'on')}${btn('camera', '和他打卡', camera ? 'on' : '')}${btn('toggleMap', '收起地图', 'collapseMap')}${btn(fromShelf ? 'shelf' : 'map', '×', 'icon')}</div>`;
+function storyBody(id) {
+  const s = stops[id],
+    n = store.notes[id],
+    place = places[id];
+  return `<article class="journal stack">
+ <div class="byline"><span class="red label">已点亮 · ${storyName(id)}</span><h2>${s.title}</h2><small>${dateText(n.time, true)}　／　我的手记</small></div>
+ ${n.photo ? `<figure>${pic(n.staging ? n.composite : n.photo, '我的照片')}</figure>` : ''}${n.text ? `<p class="mine">${esc(n.text)}</p>` : ''}${n.sound ? `<audio controls src="${n.sound}"></audio>` : ''}
+ <section class="break past"><div class="between storyhead"><h3>阿生讲旧事</h3>${btn('speak', '▷ 听故事', 'link')}</div>
+ ${illustratedScene(id)}<p>${place.article[0]}</p>${plateFigure(id, 0)}<p>${place.article[1]}</p>${plateFigure(id, 1)}<p>${place.article[2]}</p></section>
+ <div class="reply">${pic(characterArt('write'), '阿生正在写信')}<small>一九三六</small><h3>阿生的回信</h3><p style="white-space:pre-line">${esc(personal(id))}</p></div>
+ </article><div class="footactions actionline">${btn('ticket', '看票根', 'outline', id)}${btn(fromShelf ? 'shelf' : 'map', fromShelf ? '回票夹' : '回到街上')}</div>`;
+}
+function story(id) {
+  if (current !== id) composition = null;
+  openReader(id);
 }
 function saveLetter(notify = true) {
   const n = store.notes[current];
-  n.reply = $('reply').value.trim();
-  n.ask = $('ask').value.trim();
-  persist();
+  if (!$('reply') || !n) return;
+  const reply = $('reply').value.trim(),
+    ask = $('ask').value.trim();
+  if (reply !== n.reply || ask !== n.ask) {
+    n.reply = reply;
+    n.ask = ask;
+    persist();
+  }
   if (notify) toast(n.reply || n.ask ? '回音已收好。' : '留信已清空。');
 }
 const narrator = new Audio();
 let playingId = null;
 function updatePlayer() {
-  const b = app.querySelector('#pages [data-act="speak"]') || app.querySelector('.player');
+  const b = (reader && $('sheet').querySelector('[data-act="speak"]')) || app.querySelector('.player');
   if (!b) return;
   const on = playingId !== null,
     paused = narrator.paused;
@@ -549,7 +490,7 @@ async function speak() {
   }
   if (playingId === null) {
     playingId = current;
-    narrator.src = asset('assets/' + current + '.mp3');
+    narrator.src = asset('assets/' + current + '.mp3?v=7a0d0f136e');
   }
   app.querySelector('audio')?.pause();
   try {
@@ -570,7 +511,6 @@ document.addEventListener(
 );
 function shelf() {
   composition = null;
-  storyScroll = 0;
   show(
     `${bar('我的票夹', 'map', `<small>${store.order.length} / 9</small>`)}
  ${!store.order.length ? '<p class="journal">记下一处发现，就会收到第一张票根。</p>' : ''}
@@ -583,14 +523,29 @@ function shelf() {
 }
 function info() {
   popup(`<div class="between"><h2>街有回音 · 刊记</h2>${btn('close', '×', 'icon')}</div>
- <p>一条街，一册故事。选一处街区，沿街找到它的回音。</p><details><summary>南京东路 · 替我慢慢走一遍</summary><p>1936 年的报童阿生、他的生活片段和回信均为原创虚构。三道题只匹配本次漫游偏好。讲解由系统合成语音朗读史料摘要。阿生的插画由花生 AI 辅助生成。角色来信和合影均在本机制作，使用时不调用在线模型。</p>
+ <p>一条街，一册故事。选一处街区，沿街找到它的回音。</p><details><summary>南京东路 · 替我慢慢走一遍</summary><p>报童阿生、修表的周师傅、书店的沈小姐及其对话均为虚构。故事以史料为背景，由阿生第一人称讲述，朗读为合成语音。阿生的插画由花生 AI 辅助生成。角色来信和合影均在本机制作，使用时不调用在线模型。</p>
  <p>地图标记故事旧址或相关街段，连线仅示意探索顺序，不是实际步行轨迹。历史范围以各站文字为准。</p></details>
  <p>墨色罗盘标出设备位置，淡金圈表示定位精度。已授权时会自动显示，点定位键跟随，再点关闭。地图范围外显示距南京东路的估计距离。街区轮廓沿街道与河岸勾画，是故事选区，不是行政边界。多次漫游在本机分开保存。新建漫游不继承留信，接力重开只影响当前漫游。示例不是其他人的真实记录。重开前请先保存报纸。</p>
  <div class="extra"><details><summary>史料索引与创作边界</summary>${Object.values(sources)
    .map(([title, url]) => `<p><a href="${url}" target="_blank" rel="noopener">${title} ↗</a></p>`)
    .join('')}</details>
  <details><summary>影像、字体与地图</summary><p>街景为资料图，部分做裁切、网点及套色处理，非本次用户拍摄。维基共享资源 CC BY-SA：そらみみ（南京东路两幅，4.0），Wishva de Silva（南京路东段，3.0），Fayhoo（扬子饭店，3.0），::::=UT=::::（海关钟楼，3.0），Windmemories（大世界，4.0）。改编图沿用原许可。<a href="https://creativecommons.org/licenses/by-sa/4.0/">4.0</a> / <a href="https://creativecommons.org/licenses/by-sa/3.0/">3.0</a></p>
- <p>申报馆：林溪声；望平街：百家号资料；福州路：太平洋摄影；中央商场：杨文全 / 人民网；黄河路：搜狐；五金街：同济大学北京东路街区城市研究团队。预告封面为意象图。旧照与票据的原文来源见各站图注；合影示例为当代资料图，不替代现场照片。汉口路建筑摄影资料：华东建筑设计研究院许一凡、刘文毅、吴越等。取景标记为建议侧，按现场开放范围选择人行空间。</p><p>Noto Serif SC 及其窄体改版 Echo Narrow · SIL OFL 1.1。底图按 OSM 数据局部重绘，<a href="https://www.openstreetmap.org/copyright">ODbL</a>。</p></details>${credit}</div>${store.who !== null ? btn('reset', '重新开始', 'under') : ''}${btn('close', '回到地图', 'outline')}`);
+ <p>申报馆：林溪声；望平街：百家号资料；福州路：太平洋摄影；中央商场：杨文全 / 人民网；黄河路：搜狐；五金街：同济大学北京东路街区城市研究团队。预告封面为意象图。插画和角色剪贴为创作，旧影与票据的原文列于下方；合影示例为当代资料图，不替代现场照片。汉口路建筑摄影资料：华东建筑设计研究院许一凡、刘文毅、吴越等。取景标记为建议侧，按现场开放范围选择人行空间。</p><p>Noto Serif SC 及其窄体改版 Echo Narrow · SIL OFL 1.1。底图按 OSM 数据局部重绘，<a href="https://www.openstreetmap.org/copyright">ODbL</a>。</p></details><details><summary>各站影像与文献</summary>${places
+   .map((p, id) => {
+     const keys = [
+       ...new Set([
+         stops[id].source,
+         stops[id].more,
+         ...(p.refs || []),
+         ...p.plates.map((a) => a[1]),
+         p.credit,
+       ]),
+     ].filter((key) => sources[key]);
+     return `<p><b>${p.name}</b><br>${keys.map((k) => `<a href="${sources[k][1]}" target="_blank" rel="noopener">${sources[k][0]} ↗</a>`).join('<br>')}${p.credit === 'fzphoto' ? '<br>街景：太平洋摄影' : ''}${id === 8 ? '<br>历史照片：PastVu' : ''}</p>`;
+   })
+   .join(
+     '',
+   )}</details>${credit}</div>${store.order.length ? btn('reset', '重新开始', 'under') : ''}${btn('close', '回到地图', 'outline')}`);
 }
 function startOver() {
   const mail = {};
@@ -600,7 +555,6 @@ function startOver() {
   }
   store = { ...fresh(), id: store.id };
   store.letters = mail;
-  quiz = [];
   downloadURL = null;
   composition = null;
   draft = {};
@@ -635,7 +589,7 @@ async function publishImage(kind) {
   } else output(url, '上海漫游报', 'paper', fromShelf ? 'shelf' : 'map');
 }
 function finish() {
-  if (!store.order.length) return toast('先解开一条线索，再来出报。');
+  if (!store.order.length) return toast('先记下一处发现，再来出报。');
   popup(`<div class="between"><span class="red label">阿生 · 最后一份报</span>${btn('close', '×', 'icon')}</div><div class="presentation">${pic(characterArt('give'), '阿生双手递来报纸')}</div>
  <h2>这份报，我不卖了。</h2><p>今天这份报，印的是你走过的上海。</p>${btn('paper', '收下《上海漫游报》', 'solid hot')}`);
 }
@@ -645,6 +599,9 @@ function portraitResult() {
   n.composite = url;
   n.example = composition.example;
   n.poseId = composition.poseId;
+  if (n.staging) {
+    $('panel-story').querySelector('figure img').src = url;
+  }
   persist();
   output(url, '跨时空合影', 'joint', 'story');
 }
@@ -653,8 +610,6 @@ const controls = {
   info,
   atlas,
   profile,
-  guess,
-  hint,
   finds,
   found,
   retryGPS: () => {
@@ -662,35 +617,9 @@ const controls = {
     startGPS(true);
   },
   plate: enlargePlate,
-  toggleMap: () => setReadingMap(!reader.open),
+  toggleMap,
   locateStory: () => setReadingMap(true),
   close: () => $('modal').close(),
-  quiz: () => {
-    resetNotice();
-    quiz = [];
-    prefs();
-  },
-  prior: () => {
-    quiz.pop();
-    prefs(quiz.length);
-  },
-  skip: () => {
-    quiz = [];
-    matchId = 0;
-    controls.begin();
-  },
-  answer: (i) => {
-    quiz.push(i);
-    quiz.length === questions.length ? meet() : prefs(quiz.length);
-  },
-  begin: () => {
-    if (store.who === null) {
-      store.who = matchId;
-      store.started = Date.now();
-      persist();
-    }
-    map();
-  },
   map: () => map(),
   pick,
   arrive,
@@ -705,7 +634,11 @@ const controls = {
   story: () => story(current),
   shelf,
   record: (_, b) => toggleMic(b),
-  file: (_, b) => $(b.dataset.id).click(),
+  file: (_, b) => {
+    const input = $(b.dataset.id);
+    input.removeAttribute('capture');
+    input.click();
+  },
   leave: () =>
     draft.text || draft.photo || draft.sound || recording
       ? ask('放弃这次还没记下的内容？', 'map', '放弃并返回')
@@ -713,12 +646,25 @@ const controls = {
   reveal,
   letter: () => saveLetter(),
   speak,
-  camera,
+  camera: () => activateTab('camera'),
+  letters: () => activateTab('letters'),
   pose: selectPose,
-  tone: (_, b) => {
-    composition.tint = !composition.tint;
-    b.textContent = composition.tint ? '看原色' : '看网点';
-    return paintPortrait();
+  guest: addGuest,
+  shoot: (_, b) => startCapture(b.dataset.id),
+  shutter,
+  acceptPhoto,
+  cancelCapture,
+  retake: () => startCapture(capture.target, capture.facing, capture.model),
+  flipLens: () =>
+    startCapture(capture.target, capture.facing === 'environment' ? 'user' : 'environment', capture.model),
+  showBoy: toggleBoy,
+  nativePhoto: () => captureFallback(true),
+  albumPhoto: () => captureFallback(false),
+  clearPhoto: () => {
+    draft.photo = '';
+    delete draft.staging;
+    $('photoDraft').hidden = true;
+    $('preview').removeAttribute('src');
   },
   compose: portraitResult,
   ticket: () => publishImage('ticket'),
@@ -749,11 +695,7 @@ document.onclick = async (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b || b.disabled || switching) return;
   const action = b.dataset.act;
-  if (
-    (action === 'camera' && b.classList.contains('on')) ||
-    (action === 'story' && b.classList.contains('on'))
-  )
-    return;
+  if (b.getAttribute('role') === 'tab' && b.classList.contains('on')) return;
   renderTurn++;
   try {
     if (['paper', 'cover', 'ticket', 'record'].includes(action)) b.disabled = true;
@@ -769,6 +711,9 @@ document.onclick = async (e) => {
     b.disabled = false;
   }
 };
+$('modal').addEventListener('close', () => {
+  if (!$('modal').open) closeLens();
+});
 document.onchange = (e) => {
   if (e.target.type === 'file') photoChange(e.target).catch(() => toast('合影载入失败，请换一张照片。'));
 };

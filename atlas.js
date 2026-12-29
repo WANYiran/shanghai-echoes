@@ -1,6 +1,8 @@
 const mapCredit = `<div class="credit"><a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>`;
 // 统一使用线描星号，避免移动端把符号替换成 emoji 或缺字框。
 const starMark = `<svg class="starMark" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 1v18M1 10h18M3.64 3.64l12.72 12.72M3.64 16.36 16.36 3.64" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>`;
+const lockMark =
+  '<svg class="lockMark" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="8.5" width="13" height="9" rx="2"/><path d="M6 8.5V6a4 4 0 0 1 8 0v2.5M10 12v2"/></svg>';
 const atlasBox = [1800, -820, 2720, 2800];
 const center = [3188, 561];
 const metroBox = [-32768, -24576, 65536, 65536];
@@ -102,6 +104,7 @@ function mountMap(playIntro = true) {
     app.querySelectorAll('.mapTools button')[i].setAttribute('aria-label', name),
   );
   Object.assign(view, limitCamera(fitCamera(false), false));
+  mountSheet();
   bindAtlas();
   refreshNav();
   drawAtlas();
@@ -116,7 +119,7 @@ function intro() {
     `<button id="intro" aria-label="跳过片头"><span class="plate" aria-hidden="true">${starMark}${starMark}</span>
   <span class="imprint">SHANGHAI ${starMark} ECHOES</span>
   <span class="impressionNo">上 海 故 事 地 图</span>
-  <span class="subtitle">你走过的街道，也曾是别人的世界。</span></button>`,
+  <span class="subtitle">走慢一点，听听上海的旧故事。</span></button>`,
   );
   const cover = $('intro'),
     title = stage.querySelector('.worldbar h1');
@@ -163,18 +166,13 @@ function intro() {
 }
 const invitation = {
   intro: '我叫阿生，十六岁，在南京路卖报。',
-  reason: '一九三六年冬天，我在望平街领到一摞晨报。刚跑过钟表铺，风把我夹在报袋里的小地图吹走了。',
+  reason: '我喜欢把每天送报的路画在报纸背面。一九三六年冬天，我刚跑过钟表铺，一阵风就把那张地图吹走了。',
   ask: '我还记得九件小事，却想不起它们各自的门牌。你能替我把这些地方找回来吗？',
 };
 function companion() {
   const count = store.order.length;
-  const text =
-    count === 9
-      ? '九处集齐，收下今天的特刊。'
-      : count
-        ? `已找回 ${count} / 9 处 · 沿街继续找`
-        : '沿南京东路，找回九处记忆';
-  return `<button id="greeting" data-act="profile" aria-label="同行故事与玩法">${pic(characterArt('meet', store.who ?? 0), '')}<span><strong>今天，陪阿生走一程</strong><small>${text}</small></span><b>故事与玩法 ›</b></button>`;
+  const text = `已点亮 ${count} / ${places.length} 处${count === places.length ? ' · 特刊已齐' : ' · 沿街记录'}`;
+  return `<button id="greeting" data-act="profile" aria-label="同行故事与玩法">${pic(characterArt('meet'), '')}<span><strong>今天，陪阿生走一程</strong><small>${text}</small></span><b>故事与玩法 ›</b></button>`;
 }
 function cityFinds() {
   const total = store.order.length;
@@ -187,7 +185,7 @@ function refreshNav() {
   const total = store.order.length;
   $('mapNav').innerHTML = district
     ? `<div class="mapbar">${back('home')}<b class="song">南京东路</b>${total ? btn('shelf', '票夹 ' + total, 'label') + btn('finish', '出报', 'link') : '<span class="chapter">替我慢慢走一遍</span>'}</div>
- ${companion()}<div class="mapkey"><b>● 线索</b>${total ? '　<i>● 已点亮</i>' : ''}　○ 待解锁${recommendation() === null ? '' : `　${starMark} 推荐`}</div><button data-act="speak" class="player" hidden></button>`
+ ${companion()}<div class="mapkey"><b>● 可记录</b>${total ? '　<i>● 已点亮</i>' : ''}${total < places.length ? `　${lockMark} 未解锁` : ``}${recommendation() === null ? '' : `　${starMark} 推荐`}</div><button data-act="speak" class="player" hidden></button>`
     : `<div class="worldbar"><h1>街有回音</h1>${btn('info', '刊记', 'label')}</div>`;
   cityFinds();
   $('volumes').inert = district;
@@ -201,28 +199,20 @@ function refreshNav() {
   }
 }
 function recommendation() {
-  if (store.who === null) return null;
-  const near = adjacent(store.now),
-    last = store.notes[store.now];
-  const suggest = (kind) => near.find((n) => !store.notes[n] && stops[n].kind === kind);
-  return (
-    suggest(friends.find((f) => f[3] === last?.word)?.[5]) ??
-    suggest(friend()[5]) ??
-    near.find((n) => !store.notes[n]) ??
-    null
-  );
+  if (!store.order.length) return null;
+  const nearby = adjacent(store.now).filter((id) => !store.notes[id]);
+  return nearby.sort((a, b) => meters(store.now, a) - meters(store.now, b))[0] ?? null;
 }
 function refreshPins() {
-  const near = adjacent(store.now);
   const star = recommendation();
   $('pins').innerHTML = stops
     .map((s, id) => {
       const done = store.order.indexOf(id),
-        here = id === store.now,
-        open = near.includes(id);
-      const state = done >= 0 ? 'done' : open || here ? 'new' : 'lock';
-      const text = done >= 0 ? storyName(id) : state === 'new' ? clues[id].title : '待解锁';
-      return `<button data-act="pick" data-id="${id}" aria-label="${text}${star === id ? '，阿生推荐' : ''}" class="pin ${state} ${here ? 'here' : ''}"><span>${done >= 0 ? done + 1 : state === 'new' ? '?' : ''}</span>${done >= 0 ? `<b>${storyName(id)}</b>` : ''}${star === id ? starMark : ''}</button>`;
+        here = id === store.now;
+      const state = done >= 0 ? 'done' : available(id) ? 'new' : 'lock';
+      const text =
+        done >= 0 ? storyName(id) : state === 'new' ? clues[id].street : `${clues[id].street}，未解锁`;
+      return `<button data-act="pick" data-id="${id}" aria-label="${text}${star === id ? '，阿生推荐' : ''}" class="pin ${state} ${here ? 'here' : ''}"><span>${done >= 0 ? done + 1 : state === 'new' ? '?' : lockMark}</span>${done >= 0 ? `<b>${storyName(id)}</b>` : ''}${star === id ? starMark : ''}</button>`;
     })
     .join('');
 }

@@ -19,9 +19,9 @@ function transaction(mode, run) {
 }
 const readLocal = (key) => transaction('readonly', (table) => table.get(key));
 function writeWalk(table, walk) {
-  const { id, started, now, who, order } = walk;
+  const { id, started, now, order } = walk;
   table.put(walk, 'walk:' + id);
-  table.put({ id, started, now, who, count: order.length, updated: Date.now() }, 'list:' + id);
+  table.put({ id, started, now, count: order.length, updated: Date.now() }, 'list:' + id);
 }
 async function openWalk() {
   db = await new Promise((resolve, reject) => {
@@ -68,19 +68,13 @@ async function historyPanel() {
   );
   entries.sort((a, b) => Number(b.id === store.id) - Number(a.id === store.id) || b.updated - a.updated);
   const rows = entries
-    .map(({ id, now, who, started, count }) => {
+    .map(({ id, now, started, count }) => {
       const active = id === store.id;
-      const name = who === null ? '尚未选择阿生' : friends[who][0];
-      const title =
-        who === null && !count && now === startId
-          ? '新的漫游'
-          : count
-            ? places[now].name
-            : clues[now].street;
+      const title = count ? places[now].name : '新的漫游';
       return `<div class="sessionRow ${active ? 'currentWalk' : ''}">
       <button class="resumeWalk" data-act="resumeWalk" data-id="${id}">
         <small>${dateText(started, true)} · ${count} / 9 站</small>
-        <strong>${title}</strong><span>${name}</span>
+        <strong>${title}</strong>
       </button>${active ? '<b>当前</b>' : `<button class="removeWalk" aria-label="删除这次漫游" data-act="removeWalk" data-id="${id}">删除</button>`}
     </div>`;
     })
@@ -137,17 +131,13 @@ async function switchWalk(id) {
     selected = null;
     current = next.now;
     fromShelf = false;
-    storyScroll = 0;
     shelfScroll = 0;
-    quiz = [];
-    matchId = null;
     draft = {};
     composition = null;
     downloadURL = null;
     store = next;
     mountMap(!id);
-    if (id && (next.viewport || next.who !== null || next.order.length || next.path.length > 1))
-      travel(true);
+    if (id && (next.viewport || next.order.length || next.path.length > 1)) travel(true);
   } catch {
     resetNotice();
     toast('未能切换漫游，已保留当前进度。请检查本机存储空间。');
